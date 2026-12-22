@@ -50,15 +50,13 @@ export function useUploadDocumentosUsuario() {
       // 3. Se for usuário autenticado existente no sistema, atualiza colunas na tabela usuarios
       if (targetUserId && user?.id) {
         const columnToUpdate = type === 'identidade' ? 'documento_identidade_url' : 'comprovante_residencia_url';
-        const altColumn = type === 'identidade' ? 'url_documento_foto' : 'url_comprovante_residencia';
-        
+
         try {
           await supabase
             .from('usuarios')
             .update({
               [columnToUpdate]: publicUrl,
-              [altColumn]: publicUrl,
-            } as any)
+            })
             .eq('id', targetUserId);
         } catch (updateErr) {
           console.warn('Não foi possível atualizar a tabela usuarios automaticamente:', updateErr);

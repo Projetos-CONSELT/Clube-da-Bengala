@@ -17,7 +17,10 @@ export type Database = {
           cpf: string | null;
           whatsapp: string | null;
           email: string | null;
-          endereco: string | null;
+          rua: string | null;
+          numero: string | null;
+          complemento: string | null;
+          bairro: string | null;
           cidade: string | null;
           estado: string | null;
           cep: string | null;
@@ -30,8 +33,6 @@ export type Database = {
           pode_criar_nucleos: boolean | null;
           documento_identidade_url: string | null;
           comprovante_residencia_url: string | null;
-          url_documento_foto?: string | null;
-          url_comprovante_residencia?: string | null;
           documentos_aprovados: boolean | null;
           motivo_rejeicao_documentos: string | null;
           data_nascimento: string | null;
@@ -43,7 +44,10 @@ export type Database = {
           cpf?: string | null;
           whatsapp?: string | null;
           email?: string | null;
-          endereco?: string | null;
+          rua?: string | null;
+          numero?: string | null;
+          complemento?: string | null;
+          bairro?: string | null;
           cidade?: string | null;
           estado?: string | null;
           cep?: string | null;
@@ -56,8 +60,6 @@ export type Database = {
           pode_criar_nucleos?: boolean | null;
           documento_identidade_url?: string | null;
           comprovante_residencia_url?: string | null;
-          url_documento_foto?: string | null;
-          url_comprovante_residencia?: string | null;
           documentos_aprovados?: boolean | null;
           motivo_rejeicao_documentos?: string | null;
           data_nascimento?: string | null;
@@ -69,7 +71,10 @@ export type Database = {
           cpf?: string | null;
           whatsapp?: string | null;
           email?: string | null;
-          endereco?: string | null;
+          rua?: string | null;
+          numero?: string | null;
+          complemento?: string | null;
+          bairro?: string | null;
           cidade?: string | null;
           estado?: string | null;
           cep?: string | null;
@@ -82,8 +87,6 @@ export type Database = {
           pode_criar_nucleos?: boolean | null;
           documento_identidade_url?: string | null;
           comprovante_residencia_url?: string | null;
-          url_documento_foto?: string | null;
-          url_comprovante_residencia?: string | null;
           documentos_aprovados?: boolean | null;
           motivo_rejeicao_documentos?: string | null;
           data_nascimento?: string | null;
@@ -260,6 +263,7 @@ export type Database = {
           id?: string;
           solicitante_id?: string;
           nome_completo?: string;
+          cpf?: string;
           altura_cm?: number | null;
           peso_kg?: number | null;
           tamanho_calcado?: number | null;
@@ -312,19 +316,19 @@ export type Database = {
           id: string;
           tipo_equipamento_id: string;
           nome: string;
-          created_at: string | null;
+          criado_em: string | null;
         };
         Insert: {
           id?: string;
           tipo_equipamento_id: string;
           nome: string;
-          created_at?: string | null;
+          criado_em?: string | null;
         };
         Update: {
           id?: string;
           tipo_equipamento_id?: string;
           nome?: string;
-          created_at?: string | null;
+          criado_em?: string | null;
         };
         Relationships: [
           {
@@ -341,19 +345,19 @@ export type Database = {
           id: string;
           caracteristica_id: string;
           valor: string;
-          created_at: string | null;
+          ordem: number | null;
         };
         Insert: {
           id?: string;
           caracteristica_id: string;
           valor: string;
-          created_at?: string | null;
+          ordem?: number | null;
         };
         Update: {
           id?: string;
           caracteristica_id?: string;
           valor?: string;
-          created_at?: string | null;
+          ordem?: number | null;
         };
         Relationships: [
           {
@@ -373,7 +377,6 @@ export type Database = {
           status: Database['public']['Enums']['status_equipamento'];
           estado_conservacao: string | null;
           atributos_especificos: Json;
-          valor_nominal: number | null;
           doador_id: string | null;
           created_at: string | null;
           nucleo_id: string | null;
@@ -386,7 +389,6 @@ export type Database = {
           status?: Database['public']['Enums']['status_equipamento'];
           estado_conservacao?: string | null;
           atributos_especificos?: Json;
-          valor_nominal?: number | null;
           doador_id?: string | null;
           created_at?: string | null;
           nucleo_id?: string | null;
@@ -399,7 +401,6 @@ export type Database = {
           status?: Database['public']['Enums']['status_equipamento'];
           estado_conservacao?: string | null;
           atributos_especificos?: Json;
-          valor_nominal?: number | null;
           doador_id?: string | null;
           created_at?: string | null;
           nucleo_id?: string | null;
@@ -435,6 +436,7 @@ export type Database = {
           motivo_solicitacao: string | null;
           como_conheceu: string | null;
           motivo_recusa: string | null;
+          updated_at: string | null;
           terceiro_retirada_nome: string | null;
           terceiro_retirada_cpf: string | null;
           observacoes_solicitante?: string | null;
@@ -464,6 +466,7 @@ export type Database = {
           motivo_solicitacao?: string | null;
           como_conheceu?: string | null;
           motivo_recusa?: string | null;
+          updated_at?: string | null;
           terceiro_retirada_nome?: string | null;
           terceiro_retirada_cpf?: string | null;
           observacoes_solicitante?: string | null;
@@ -493,6 +496,7 @@ export type Database = {
           motivo_solicitacao?: string | null;
           como_conheceu?: string | null;
           motivo_recusa?: string | null;
+          updated_at?: string | null;
           terceiro_retirada_nome?: string | null;
           terceiro_retirada_cpf?: string | null;
           observacoes_solicitante?: string | null;
@@ -821,7 +825,9 @@ export type Database = {
             | 'FILE_REMOVED'
             | 'PAYMENT_APPROVED'
             | 'UPDATED'
-            | 'DELETED';
+            | 'DELETED'
+            | 'TRANSFER'
+            | 'RENOVACAO_SOLICITADA';
           details: Json;
           created_at: string;
         };
@@ -837,7 +843,9 @@ export type Database = {
             | 'FILE_REMOVED'
             | 'PAYMENT_APPROVED'
             | 'UPDATED'
-            | 'DELETED';
+            | 'DELETED'
+            | 'TRANSFER'
+            | 'RENOVACAO_SOLICITADA';
           details?: Json;
           created_at?: string;
         };
@@ -853,7 +861,9 @@ export type Database = {
             | 'FILE_REMOVED'
             | 'PAYMENT_APPROVED'
             | 'UPDATED'
-            | 'DELETED';
+            | 'DELETED'
+            | 'TRANSFER'
+            | 'RENOVACAO_SOLICITADA';
           details?: Json;
           created_at?: string;
         };
@@ -1024,6 +1034,18 @@ export type Database = {
           p_solicitacao_id: string;
           p_cpf: string;
         };
+        Returns: Json[];
+      };
+      get_email_by_cpf: {
+        Args: { p_cpf: string };
+        Returns: string | null;
+      };
+      transferir_solicitacao: {
+        Args: { p_solicitacao_id: string; p_novo_nucleo_id: string; p_motivo?: string };
+        Returns: boolean;
+      };
+      buscar_nucleos_proximos: {
+        Args: { user_lat: number; user_lon: number; raio_km?: number };
         Returns: Json[];
       };
       confirmar_pagamento_fatura: {

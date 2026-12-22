@@ -54,8 +54,7 @@ const PAGE_ROLES: Record<string, UserRole[]> = {
 
   Relatorios: ['ceo', 'gerente'],
   Fila: BACK_OFFICE_ROLES,
-  Doacoes: BACK_OFFICE_ROLES,
-  Manutencao: BACK_OFFICE_ROLES,
+  Doacoes: ['ceo', 'gerente'],
   Atendimento: BACK_OFFICE_ROLES,
   Configuracoes: ALL_ROLES,
   AdminPanel: ['ceo', 'gerente'],

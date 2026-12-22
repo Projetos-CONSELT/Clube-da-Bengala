@@ -1,9 +1,28 @@
-import { useEffect, useMemo, useState } from 'react';
+/**
+ * Clube da Bengala — Gestão de Estoque Físico, Manutenção por Tag e Características Dinâmicas
+ * Desenvolvido por: CONSELT (https://github.com/Projetos-CONSELT)
+ * Decisões #3 e #4: Controle unitário físico + Tipos/Características/Valores (sem subtipos) + Manutenção por tag.
+ */
+
+import { useMemo, useState } from 'react';
 import {
-  Search, Plus, MoreVertical, Package, Tag, MapPin, Loader2, Eye, Edit, Trash2,
-  CheckCircle, AlertCircle, AlertTriangle, Settings, RefreshCw, Folder, FolderPlus, FolderOpen,
-  Layers, Box, FileText, Sparkles, Image as ImageIcon, ToggleLeft, Hash, CheckSquare, X, ChevronRight,
-  ChevronDown, ChevronUp, Lock,
+  Search,
+  Plus,
+  MoreVertical,
+  Package,
+  Tag,
+  MapPin,
+  Loader2,
+  Eye,
+  Edit,
+  Trash2,
+  CheckCircle,
+  AlertTriangle,
+  Wrench,
+  Sparkles,
+  X,
+  RefreshCw,
+  Layers,
 } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -12,14 +31,28 @@ import { Badge } from '@/components/ui/badge';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import {
-  Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
 } from '@/components/ui/dialog';
 import {
-  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import {
-  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
 } from '@/components/ui/select';
 import { useToast } from '@/components/ui/use-toast';
 import { useAuth } from '@/lib/AuthContext';
@@ -31,89 +64,50 @@ import {
   useCreateTipoEquipamento,
   useUpdateTipoEquipamento,
   useDeleteTipoEquipamento,
-  useAddSubtipoEquipamento,
-  useUpdateSubtipoEquipamento,
-  useDeleteSubtipoEquipamento,
+  useAllCaracteristicasQuery,
+  useSaveCaracteristicasTipo,
   type EquipamentoFormPayload,
+  type CaracteristicaInput,
 } from '@/hooks/useEquipamentos';
 import {
   generateCodigoPatrimonio,
   getAtributosEquipamento,
   getStatusEquipamentoUi,
   STATUS_EQUIPAMENTO_UI,
-  getSubtiposTipo,
   type EquipamentoComTipo,
-  type SubtipoEquipamento,
-  type CategoriaSubtipo,
 } from '@/types/domain';
-import type { TipoEquipamento } from '@/types/database.types';
-import moment from 'moment';
-
-const StatusBadge = ({ status }: { status: string | null | undefined }) => {
-  const c = getStatusEquipamentoUi(status);
-  return <Badge className={c.className}>{c.label}</Badge>;
-};
-
-const tipoOf = (e: EquipamentoComTipo) => e?.tipo?.nome || '—';
+import type { StatusEquipamento, TipoEquipamento } from '@/types/database.types';
 
 interface FormState {
   codigo_patrimonio: string;
   tipo_id: string;
-  subtipo_id: string;
-  subtipo_nome: string;
-  valores_categorias: Record<string, boolean | number | string>;
   estado_conservacao: string;
-  status: string;
+  status: StatusEquipamento;
   localizacao: string;
   observacoes: string;
-  valor_nominal?: number | '';
 }
 
 const EMPTY_FORM: FormState = {
   codigo_patrimonio: '',
   tipo_id: '',
-  subtipo_id: '',
-  subtipo_nome: '',
-  valores_categorias: {},
-  estado_conservacao: 'bom',
+  estado_conservacao: 'Bom',
   status: 'disponivel',
   localizacao: '',
   observacoes: '',
-  valor_nominal: '',
 };
 
-function formToPayload(form: FormState): EquipamentoFormPayload {
-  return {
-    codigo_patrimonio: form.codigo_patrimonio,
-    tipo_id: form.tipo_id,
-    status: form.status as EquipamentoFormPayload['status'],
-    valor_nominal: form.valor_nominal === '' ? null : Number(form.valor_nominal),
-    atributos: {
-      estado_conservacao: form.estado_conservacao,
-      localizacao: form.localizacao,
-      observacoes: form.observacoes,
-      subtipo_id: form.subtipo_id || undefined,
-      subtipo_nome: form.subtipo_nome || undefined,
-      valores_categorias: form.valores_categorias,
-    },
-  };
+interface DraftCaracteristica {
+  id?: string;
+  tempKey: string;
+  nome: string;
+  valores: string[];
+  novoValor: string;
 }
 
-function equipamentoToForm(eq: EquipamentoComTipo): FormState {
-  const attrs = getAtributosEquipamento(eq.atributos_especificos);
-  return {
-    codigo_patrimonio: eq.codigo_patrimonio,
-    tipo_id: eq.tipo_id,
-    subtipo_id: String(attrs.subtipo_id || ''),
-    subtipo_nome: String(attrs.subtipo_nome || ''),
-    valores_categorias: (attrs.valores_categorias as Record<string, boolean | number | string>) || {},
-    estado_conservacao: String(attrs.estado_conservacao || 'bom'),
-    status: eq.status,
-    localizacao: String(attrs.localizacao || ''),
-    observacoes: String(attrs.observacoes || ''),
-    valor_nominal: eq.valor_nominal ?? '',
-  };
-}
+const StatusBadge = ({ status }: { status: string | null | undefined }) => {
+  const c = getStatusEquipamentoUi(status);
+  return <Badge className={c.className}>{c.label}</Badge>;
+};
 
 export default function Equipamentos() {
   const { toast } = useToast();
@@ -122,6 +116,7 @@ export default function Equipamentos() {
 
   const equipamentosQuery = useEquipamentosQuery();
   const tiposQuery = useTiposEquipamentoQuery();
+  const caracteristicasQuery = useAllCaracteristicasQuery();
 
   const createMut = useCreateEquipamento();
   const updateMut = useUpdateEquipamento();
@@ -129,760 +124,606 @@ export default function Equipamentos() {
   const createTipoMut = useCreateTipoEquipamento();
   const updateTipoMut = useUpdateTipoEquipamento();
   const deleteTipoMut = useDeleteTipoEquipamento();
-
-  const addSubtipoMut = useAddSubtipoEquipamento();
-  const updateSubtipoMut = useUpdateSubtipoEquipamento();
-  const deleteSubtipoMut = useDeleteSubtipoEquipamento();
+  const saveCaracteristicasMut = useSaveCaracteristicasTipo();
 
   const equipamentos = equipamentosQuery.data ?? [];
   const tipos = tiposQuery.data ?? [];
+  const allCaracteristicas = caracteristicasQuery.data ?? [];
 
+  // Filtros do estoque físico
   const [searchTerm, setSearchTerm] = useState('');
+  const [statusFilter, setStatusFilter] = useState<string>('todos');
+  const [tipoFilter, setTipoFilter] = useState<string>('todos');
 
-  const [expandedTipos, setExpandedTipos] = useState<Record<string, boolean>>({});
+  // Modais de Equipamento Físico
+  const [equipModalOpen, setEquipModalOpen] = useState(false);
+  const [editingEquip, setEditingEquip] = useState<EquipamentoComTipo | null>(null);
+  const [formData, setFormData] = useState<FormState>(EMPTY_FORM);
+  const [detailEquip, setDetailEquip] = useState<EquipamentoComTipo | null>(null);
 
-  const toggleTipoExpand = (tipoId: string) => {
-    setExpandedTipos((prev) => ({
-      ...prev,
-      [tipoId]: !prev[tipoId],
-    }));
-  };
-
-  const [deleteConfirmState, setDeleteConfirmState] = useState<{
-    open: boolean;
-    type: 'tipo' | 'subtipo' | 'equipamento' | null;
-    targetTipo?: TipoEquipamento | null;
-    targetTipoId?: string | null;
-    targetSubtipo?: SubtipoEquipamento | null;
-    targetEquipamento?: EquipamentoComTipo | null;
-    blocked?: boolean;
-    blockReason?: string;
-    itemCount?: number;
-  }>({
-    open: false,
-    type: null,
-  });
-
-  const [modalOpen, setModalOpen] = useState(false);
+  // Modais de Tipo de Equipamento
   const [tipoModalOpen, setTipoModalOpen] = useState(false);
-  const [isEditingTipo, setIsEditingTipo] = useState(false);
-  const [selectedTipoForEdit, setSelectedTipoForEdit] = useState<TipoEquipamento | null>(null);
-
-  const [subtipoModalOpen, setSubtipoModalOpen] = useState(false);
-  const [itensModalOpen, setItensModalOpen] = useState(false);
-  const [selectedSubtipoParaItens, setSelectedSubtipoParaItens] = useState<{
-    tipoId: string;
-    tipoNome: string;
-    subtipo: SubtipoEquipamento;
-  } | null>(null);
-  const [targetTipoId, setTargetTipoId] = useState<string | null>(null);
-  const [selectedSubtipo, setSelectedSubtipo] = useState<SubtipoEquipamento | null>(null);
-  interface CaracteristicaItem {
-    id: string;
-    chave: string;
-    valor: string;
-  }
-
-  const [subtipoFormData, setSubtipoFormData] = useState<{
-    nome: string;
-    descricao: string;
-    imagem_url: string;
-    caracteristicas: CaracteristicaItem[];
-  }>({
-    nome: '',
-    descricao: '',
-    imagem_url: '',
-    caracteristicas: [],
-  });
-
-  const [detailModalOpen, setDetailModalOpen] = useState(false);
-
-  const [selected, setSelected] = useState<EquipamentoComTipo | null>(null);
-  const [isEditing, setIsEditing] = useState(false);
-  const [formData, setFormData] = useState(EMPTY_FORM);
-
-  interface TipoFormState {
-    nome: string;
-    descricao: string;
-    imagem_ilustrativa_url: string;
-    limite_renovacoes: number;
-  }
-
-  const EMPTY_TIPO_FORM: TipoFormState = {
+  const [editingTipo, setEditingTipo] = useState<TipoEquipamento | null>(null);
+  const [tipoForm, setTipoForm] = useState({
     nome: '',
     descricao: '',
     imagem_ilustrativa_url: '',
     limite_renovacoes: 2,
-  };
+  });
 
-  const [tipoFormData, setTipoFormData] = useState<TipoFormState>(EMPTY_TIPO_FORM);
+  // Modal de Características Dinâmicas do Tipo (Decisão #3)
+  const [caractModalOpen, setCaractModalOpen] = useState(false);
+  const [caractTargetTipo, setCaractTargetTipo] = useState<TipoEquipamento | null>(null);
+  const [draftCaracteristicas, setDraftCaracteristicas] = useState<DraftCaracteristica[]>([]);
 
-  useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    if (params.get('action') === 'new') openNewModal();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  const filteredTipos = useMemo(() => {
-    if (!searchTerm.trim()) return tipos;
-    const term = searchTerm.toLowerCase();
-    return tipos.filter((tipo) => {
-      if (tipo.nome.toLowerCase().includes(term)) return true;
-      if (tipo.descricao?.toLowerCase().includes(term)) return true;
-      const subs = getSubtiposTipo(tipo.schema_especificacoes);
-      return subs.some((s) => {
-        if (s.nome.toLowerCase().includes(term)) return true;
-        if (s.descricao?.toLowerCase().includes(term)) return true;
-        if (s.caracteristicas) {
-          return Object.entries(s.caracteristicas).some(([k, v]) =>
-            k.toLowerCase().includes(term) || String(v).toLowerCase().includes(term)
-          );
-        }
-        return false;
-      });
-    });
-  }, [tipos, searchTerm]);
-
-  const counts = useMemo(
-    () => ({
+  const kpis = useMemo(() => {
+    return {
+      total: equipamentos.length,
       disponivel: equipamentos.filter((e) => e.status === 'disponivel').length,
-      reservado: equipamentos.filter((e) => e.status === 'reservado').length,
       emprestado: equipamentos.filter((e) => e.status === 'emprestado').length,
       manutencao: equipamentos.filter((e) => e.status === 'manutencao').length,
-    }),
-    [equipamentos]
-  );
+      tipos: tipos.length,
+    };
+  }, [equipamentos, tipos]);
 
-  // Selected Tipo for equipment modal
-  const selectedTipoForEquipment = useMemo(() => {
-    return tipos.find((t) => t.id === formData.tipo_id) || null;
-  }, [tipos, formData.tipo_id]);
+  const filteredEquipamentos = useMemo(() => {
+    const q = searchTerm.trim().toLowerCase();
+    return equipamentos.filter((eq) => {
+      if (statusFilter !== 'todos' && eq.status !== statusFilter) return false;
+      if (tipoFilter !== 'todos' && eq.tipo_id !== tipoFilter) return false;
+      if (!q) return true;
+      const attrs = getAtributosEquipamento(eq.atributos_especificos);
+      return (
+        eq.codigo_patrimonio.toLowerCase().includes(q) ||
+        (eq.tipo?.nome || '').toLowerCase().includes(q) ||
+        String(attrs.localizacao || '').toLowerCase().includes(q)
+      );
+    });
+  }, [equipamentos, searchTerm, statusFilter, tipoFilter]);
 
-  const availableSubtipos = useMemo(() => {
-    if (!selectedTipoForEquipment) return [];
-    return getSubtiposTipo(selectedTipoForEquipment.schema_especificacoes);
-  }, [selectedTipoForEquipment]);
-
-  const selectedSubtipoObj = useMemo(() => {
-    if (!formData.subtipo_id) return null;
-    return availableSubtipos.find((s) => s.id === formData.subtipo_id) || null;
-  }, [availableSubtipos, formData.subtipo_id]);
-
-  function openNewModal(tipoId?: string, subtipoId?: string, subtipoNome?: string) {
+  // Handlers de Equipamento Físico
+  const openNewEquipModal = () => {
+    setEditingEquip(null);
     setFormData({
       ...EMPTY_FORM,
       codigo_patrimonio: generateCodigoPatrimonio(),
-      tipo_id: tipoId || '',
-      subtipo_id: subtipoId || '',
-      subtipo_nome: subtipoNome || '',
+      tipo_id: tipos[0]?.id || '',
     });
-    setIsEditing(false);
-    setSelected(null);
-    setModalOpen(true);
-  }
+    setEquipModalOpen(true);
+  };
 
-  function openEditModal(eq: EquipamentoComTipo) {
-    setFormData(equipamentoToForm(eq));
-    setIsEditing(true);
-    setSelected(eq);
-    setModalOpen(true);
-  }
+  const openEditEquipModal = (eq: EquipamentoComTipo) => {
+    const attrs = getAtributosEquipamento(eq.atributos_especificos);
+    setEditingEquip(eq);
+    setFormData({
+      codigo_patrimonio: eq.codigo_patrimonio,
+      tipo_id: eq.tipo_id,
+      estado_conservacao: eq.estado_conservacao || String(attrs.estado_conservacao || 'Bom'),
+      status: eq.status,
+      localizacao: String(attrs.localizacao || ''),
+      observacoes: String(attrs.observacoes || ''),
+    });
+    setEquipModalOpen(true);
+  };
 
-  const handleSave = () => {
-    if (!formData.codigo_patrimonio.trim()) {
-      toast({
-        variant: 'destructive',
-        title: 'Campo obrigatório',
-        description: 'Por favor, informe o código de patrimônio.',
-      });
+  const handleSaveEquip = () => {
+    if (!formData.codigo_patrimonio.trim() || !formData.tipo_id) {
+      toast({ variant: 'destructive', title: 'Preencha código de patrimônio e tipo.' });
       return;
     }
 
-    if (!formData.tipo_id) {
-      toast({
-        variant: 'destructive',
-        title: 'Selecione a Pasta/Tipo',
-        description: 'Por favor, selecione o Tipo de Equipamento (Pasta).',
-      });
-      return;
-    }
-
-    if (availableSubtipos.length > 0 && !formData.subtipo_id) {
-      toast({
-        variant: 'destructive',
-        title: 'Selecione o Subtipo',
-        description: `Esta pasta (${selectedTipoForEquipment?.nome}) possui subtipos cadastrados. Por favor, selecione o subtipo.`,
-      });
-      return;
-    }
-
-    const payload = formToPayload(formData);
-    const cb = {
-      onSuccess: () => {
-        toast({ title: isEditing ? 'Equipamento atualizado com sucesso' : 'Equipamento cadastrado com sucesso' });
-        setModalOpen(false);
-      },
-      onError: (err: Error) =>
-        toast({ variant: 'destructive', title: 'Erro ao salvar', description: err.message }),
+    const atributos = {
+      estado_conservacao: formData.estado_conservacao,
+      localizacao: formData.localizacao.trim(),
+      observacoes: formData.observacoes.trim(),
     };
-    if (isEditing && selected) {
-      updateMut.mutate({ id: selected.id, patch: { ...payload, atributos_especificos: payload.atributos } }, cb);
-    } else {
-      createMut.mutate(payload, cb);
-    }
-  };
 
-  const toggleManutencao = async (eq: EquipamentoComTipo, ativarManutencao: boolean) => {
-    try {
-      const currentAttrs = getAtributosEquipamento(eq.atributos_especificos);
-      const updatedAttrs = {
-        ...currentAttrs,
-        em_manutencao: ativarManutencao,
-      };
-
-      await updateMut.mutateAsync({
-        id: eq.id,
-        patch: {
-          status: ativarManutencao ? 'manutencao' : 'disponivel',
-          atributos_especificos: updatedAttrs as any,
+    if (editingEquip) {
+      updateMut.mutate(
+        {
+          id: editingEquip.id,
+          patch: {
+            codigo_patrimonio: formData.codigo_patrimonio.trim(),
+            tipo_id: formData.tipo_id,
+            status: formData.status,
+            estado_conservacao: formData.estado_conservacao,
+            atributos_especificos: atributos,
+          },
         },
-      });
-
-      toast({
-        title: ativarManutencao ? 'Tag de Manutenção aplicada' : 'Manutenção concluída',
-        description: ativarManutencao
-          ? `O item ${eq.codigo_patrimonio} agora está em manutenção e indisponível para novos empréstimos.`
-          : `O item ${eq.codigo_patrimonio} voltou a ficar disponível para novos empréstimos.`,
-      });
-    } catch (err: any) {
-      toast({
-        variant: 'destructive',
-        title: 'Erro ao alterar manutenção',
-        description: err.message,
+        {
+          onSuccess: () => {
+            toast({ title: 'Equipamento atualizado!' });
+            setEquipModalOpen(false);
+          },
+          onError: (err: any) =>
+            toast({ variant: 'destructive', title: 'Erro ao atualizar', description: err.message }),
+        }
+      );
+    } else {
+      const payload: EquipamentoFormPayload = {
+        codigo_patrimonio: formData.codigo_patrimonio.trim(),
+        tipo_id: formData.tipo_id,
+        status: formData.status,
+        atributos,
+      };
+      createMut.mutate(payload, {
+        onSuccess: () => {
+          toast({ title: 'Equipamento cadastrado no estoque!' });
+          setEquipModalOpen(false);
+        },
+        onError: (err: any) =>
+          toast({ variant: 'destructive', title: 'Erro ao cadastrar', description: err.message }),
       });
     }
   };
 
-  const handleDelete = (eq: EquipamentoComTipo) => {
-    setDeleteConfirmState({
-      open: true,
-      type: 'equipamento',
-      targetEquipamento: eq,
-      blocked: false,
-    });
-  };
-
-  const openNewTipoModal = () => {
-    if (!isManager) {
+  const handleToggleManutencao = (eq: EquipamentoComTipo) => {
+    if (eq.status === 'emprestado' || eq.status === 'reservado') {
       toast({
         variant: 'destructive',
-        title: 'Acesso Negado',
-        description: 'Apenas gerentes possuem permissão para criar tipos de equipamento.',
+        title: 'Ação indisponível',
+        description: 'Itens emprestados ou reservados não podem ser enviados diretamente para manutenção.',
       });
       return;
     }
-    setIsEditingTipo(false);
-    setSelectedTipoForEdit(null);
-    setTipoFormData(EMPTY_TIPO_FORM);
+    const nextStatus: StatusEquipamento = eq.status === 'manutencao' ? 'disponivel' : 'manutencao';
+    updateMut.mutate(
+      { id: eq.id, patch: { status: nextStatus } },
+      {
+        onSuccess: () => {
+          toast({
+            title: nextStatus === 'manutencao' ? 'Marcado em Manutenção' : 'Retornado ao Estoque Disponível',
+            description:
+              nextStatus === 'manutencao'
+                ? `${eq.codigo_patrimonio} está bloqueado para novas reservas.`
+                : `${eq.codigo_patrimonio} está disponível para empréstimo.`,
+          });
+        },
+        onError: (err: any) =>
+          toast({ variant: 'destructive', title: 'Erro ao alterar status', description: err.message }),
+      }
+    );
+  };
+
+  const handleDeleteEquip = (eq: EquipamentoComTipo) => {
+    if (!window.confirm(`Deseja excluir o equipamento "${eq.codigo_patrimonio}"?`)) return;
+    deleteMut.mutate(eq.id, {
+      onSuccess: () => toast({ title: 'Equipamento excluído.' }),
+      onError: (err: any) =>
+        toast({ variant: 'destructive', title: 'Erro ao excluir', description: err.message }),
+    });
+  };
+
+  // Handlers de Tipo de Equipamento
+  const openNewTipoModal = () => {
+    setEditingTipo(null);
+    setTipoForm({ nome: '', descricao: '', imagem_ilustrativa_url: '', limite_renovacoes: 2 });
     setTipoModalOpen(true);
   };
 
   const openEditTipoModal = (tipo: TipoEquipamento) => {
-    if (!isManager) {
-      toast({
-        variant: 'destructive',
-        title: 'Acesso Negado',
-        description: 'Apenas gerentes possuem permissão para editar tipos de equipamento.',
-      });
-      return;
-    }
-    setIsEditingTipo(true);
-    setSelectedTipoForEdit(tipo);
-    setTipoFormData({ 
-      nome: tipo.nome, 
-      descricao: tipo.descricao || '', 
-      imagem_ilustrativa_url: tipo.imagem_ilustrativa_url || '', 
-      limite_renovacoes: tipo.limite_renovacoes ?? 2, 
+    setEditingTipo(tipo);
+    setTipoForm({
+      nome: tipo.nome,
+      descricao: tipo.descricao || '',
+      imagem_ilustrativa_url: tipo.imagem_ilustrativa_url || '',
+      limite_renovacoes: tipo.limite_renovacoes ?? 2,
     });
     setTipoModalOpen(true);
   };
 
   const handleSaveTipo = () => {
-    if (!isManager) {
-      toast({
-        variant: 'destructive',
-        title: 'Acesso Negado',
-        description: 'Apenas gerentes possuem permissão para salvar tipos de equipamento.',
-      });
+    if (!tipoForm.nome.trim()) {
+      toast({ variant: 'destructive', title: 'Informe o nome do tipo de equipamento.' });
       return;
     }
-    if (!tipoFormData.nome.trim()) return;
+    const payload = {
+      nome: tipoForm.nome.trim(),
+      descricao: tipoForm.descricao.trim() || null,
+      imagem_ilustrativa_url: tipoForm.imagem_ilustrativa_url.trim() || null,
+      limite_renovacoes: Math.max(1, Number(tipoForm.limite_renovacoes) || 2),
+    };
 
-    if (isEditingTipo && selectedTipoForEdit) {
+    if (editingTipo) {
       updateTipoMut.mutate(
-        {
-          id: selectedTipoForEdit.id,
-          patch: { 
-            nome: tipoFormData.nome.trim(), 
-            descricao: tipoFormData.descricao.trim() || null,
-            imagem_ilustrativa_url: tipoFormData.imagem_ilustrativa_url.trim() || null,
-            limite_renovacoes: tipoFormData.limite_renovacoes,
-          },
-        },
+        { id: editingTipo.id, patch: payload },
         {
           onSuccess: () => {
-            toast({ title: 'Tipo de equipamento atualizado com sucesso' });
+            toast({ title: 'Tipo atualizado!' });
             setTipoModalOpen(false);
           },
-          onError: (err) =>
+          onError: (err: any) =>
             toast({ variant: 'destructive', title: 'Erro ao atualizar tipo', description: err.message }),
         }
       );
     } else {
-      createTipoMut.mutate({
-        nome: tipoFormData.nome.trim(),
-        descricao: tipoFormData.descricao.trim() || null,
-        imagem_ilustrativa_url: tipoFormData.imagem_ilustrativa_url.trim() || null,
-        limite_renovacoes: tipoFormData.limite_renovacoes,
-        schema_especificacoes: { subtipos: [] },
-      }, {
+      createTipoMut.mutate(payload, {
         onSuccess: () => {
-          toast({ title: 'Novo tipo de equipamento cadastrado com sucesso' });
+          toast({ title: 'Tipo de equipamento criado!' });
           setTipoModalOpen(false);
-          setTipoFormData(EMPTY_TIPO_FORM);
         },
-        onError: (err) =>
+        onError: (err: any) =>
           toast({ variant: 'destructive', title: 'Erro ao criar tipo', description: err.message }),
       });
     }
   };
 
   const handleDeleteTipo = (tipo: TipoEquipamento) => {
-    if (!isManager) {
-      toast({
-        variant: 'destructive',
-        title: 'Acesso Negado',
-        description: 'Apenas gerentes possuem permissão para excluir tipos de equipamento.',
-      });
-      return;
-    }
-    const count = equipamentos.filter((e) => e.tipo_id === tipo.id).length;
-    if (count > 0) {
-      setDeleteConfirmState({
-        open: true,
-        type: 'tipo',
-        targetTipo: tipo,
-        blocked: true,
-        itemCount: count,
-        blockReason: `Existem ${count} equipamento(s) cadastrado(s) vinculado(s) ao tipo "${tipo.nome}". Para poder excluí-lo, você deve primeiro excluir esses equipamentos ou alterá-los para outro tipo.`,
-      });
-    } else {
-      setDeleteConfirmState({
-        open: true,
-        type: 'tipo',
-        targetTipo: tipo,
-        blocked: false,
-        itemCount: 0,
-      });
-    }
-  };
-
-  const openNewSubtipoModal = (tipoId: string) => {
-    if (!isManager) {
-      toast({
-        variant: 'destructive',
-        title: 'Acesso Negado',
-        description: 'Apenas gerentes possuem permissão para criar subtipos de equipamento.',
-      });
-      return;
-    }
-    setTargetTipoId(tipoId);
-    setSelectedSubtipo(null);
-    setSubtipoFormData({
-      nome: '',
-      descricao: '',
-      imagem_url: '',
-      caracteristicas: [],
-    });
-    setSubtipoModalOpen(true);
-  };
-
-  const openEditSubtipoModal = (tipoId: string, subtipo: SubtipoEquipamento) => {
-    if (!isManager) {
-      toast({
-        variant: 'destructive',
-        title: 'Acesso Negado',
-        description: 'Apenas gerentes possuem permissão para editar subtipos e tags de equipamento.',
-      });
-      return;
-    }
-    setTargetTipoId(tipoId);
-    setSelectedSubtipo(subtipo);
-
-    // Extract characteristics from subtipo.caracteristicas
-    const caractsList: CaracteristicaItem[] = [];
-    const rawCaracts = subtipo.caracteristicas || {};
-    if (typeof rawCaracts === 'object' && rawCaracts !== null && !Array.isArray(rawCaracts)) {
-      Object.entries(rawCaracts).forEach(([key, val]) => {
-        let valStr = '';
-        if (Array.isArray(val)) {
-          valStr = val.join(', ');
-        } else if (typeof val === 'object' && val !== null) {
-          valStr = JSON.stringify(val);
-        } else {
-          valStr = String(val ?? '');
-        }
-        caractsList.push({
-          id: crypto.randomUUID(),
-          chave: key,
-          valor: valStr,
-        });
-      });
-    }
-
-    setSubtipoFormData({
-      nome: subtipo.nome,
-      descricao: subtipo.descricao || '',
-      imagem_url: subtipo.imagem_url || '',
-      caracteristicas: caractsList,
-    });
-    setSubtipoModalOpen(true);
-  };
-
-  const handleAddSubtipoCaracteristica = () => {
-    setSubtipoFormData((prev) => ({
-      ...prev,
-      caracteristicas: [
-        ...prev.caracteristicas,
-        { id: crypto.randomUUID(), chave: '', valor: '' },
-      ],
-    }));
-  };
-
-  const handleUpdateSubtipoCaracteristica = (id: string, field: 'chave' | 'valor', value: string) => {
-    setSubtipoFormData((prev) => ({
-      ...prev,
-      caracteristicas: prev.caracteristicas.map((item) =>
-        item.id === id ? { ...item, [field]: value } : item
-      ),
-    }));
-  };
-
-  const handleRemoveSubtipoCaracteristica = (id: string) => {
-    setSubtipoFormData((prev) => ({
-      ...prev,
-      caracteristicas: prev.caracteristicas.filter((item) => item.id !== id),
-    }));
-  };
-
-  const handleSaveSubtipo = () => {
-    if (!isManager) {
-      toast({
-        variant: 'destructive',
-        title: 'Acesso Negado',
-        description: 'Apenas gerentes possuem permissão para salvar subtipos e tags de equipamento.',
-      });
-      return;
-    }
-    // Serialize visual key-value characteristics into a clean JSON object for Supabase
-    const caracteristicasObj: Record<string, string> = {};
-    subtipoFormData.caracteristicas.forEach((item) => {
-      const k = item.chave.trim();
-      const v = item.valor.trim();
-      if (k) {
-        caracteristicasObj[k] = v;
-      }
-    });
-
-    const payload = {
-      nome: subtipoFormData.nome.trim(),
-      descricao: subtipoFormData.descricao.trim() || undefined,
-      imagem_url: subtipoFormData.imagem_url.trim() || undefined,
-      categorias: selectedSubtipo?.categorias || [],
-      caracteristicas: caracteristicasObj,
-    };
-
-    if (selectedSubtipo) {
-      updateSubtipoMut.mutate(
-        {
-          tipoId: targetTipoId,
-          subtipoId: selectedSubtipo.id,
-          patch: payload,
-        },
-        {
-          onSuccess: () => {
-            toast({ title: 'Subtipo atualizado com sucesso' });
-            setSubtipoModalOpen(false);
-          },
-          onError: (err) =>
-            toast({ variant: 'destructive', title: 'Erro ao atualizar subtipo', description: err.message }),
-        }
-      );
-    } else {
-      addSubtipoMut.mutate(
-        {
-          tipoId: targetTipoId,
-          subtipo: payload,
-        },
-        {
-          onSuccess: () => {
-            toast({ title: 'Novo subtipo adicionado com sucesso!' });
-            setSubtipoModalOpen(false);
-            setSubtipoFormData({
-              nome: '',
-              descricao: '',
-              imagem_url: '',
-              caracteristicas: [],
-            });
-          },
-          onError: (err) =>
-            toast({ variant: 'destructive', title: 'Erro ao cadastrar subtipo', description: err.message }),
-        }
-      );
-    }
-  };
-
-  const handleDeleteSubtipo = (tipoId: string, subtipo: SubtipoEquipamento) => {
-    if (!isManager) {
-      toast({
-        variant: 'destructive',
-        title: 'Acesso Negado',
-        description: 'Apenas gerentes possuem permissão para excluir subtipos de equipamento.',
-      });
-      return;
-    }
-    const count = equipamentos.filter((e) => {
-      if (e.tipo_id !== tipoId) return false;
-      const attrs = getAtributosEquipamento(e.atributos_especificos);
-      return attrs.subtipo_id === subtipo.id || attrs.subtipo_nome === subtipo.nome;
-    }).length;
-
-    setDeleteConfirmState({
-      open: true,
-      type: 'subtipo',
-      targetTipoId: tipoId,
-      targetSubtipo: subtipo,
-      blocked: false,
-      itemCount: count,
+    if (!window.confirm(`Deseja excluir o tipo "${tipo.nome}"?`)) return;
+    deleteTipoMut.mutate(tipo.id, {
+      onSuccess: () => toast({ title: 'Tipo excluído.' }),
+      onError: (err: any) =>
+        toast({ variant: 'destructive', title: 'Erro ao excluir tipo', description: err.message }),
     });
   };
 
-  const handleExecuteDelete = () => {
-    if (deleteConfirmState.type === 'tipo' && deleteConfirmState.targetTipo) {
-      deleteTipoMut.mutate(deleteConfirmState.targetTipo.id, {
-        onSuccess: () => {
-          toast({ title: 'Tipo de equipamento excluído com sucesso' });
-          setDeleteConfirmState({ open: false, type: null });
-        },
-        onError: (err: Error) => {
-          toast({ variant: 'destructive', title: 'Erro ao excluir tipo', description: err.message });
-        },
-      });
-    } else if (
-      deleteConfirmState.type === 'subtipo' &&
-      deleteConfirmState.targetTipoId &&
-      deleteConfirmState.targetSubtipo
-    ) {
-      deleteSubtipoMut.mutate(
-        { tipoId: deleteConfirmState.targetTipoId, subtipoId: deleteConfirmState.targetSubtipo.id },
-        {
-          onSuccess: () => {
-            toast({ title: 'Subtipo excluído com sucesso' });
-            setDeleteConfirmState({ open: false, type: null });
-          },
-          onError: (err: Error) => {
-            toast({ variant: 'destructive', title: 'Erro ao excluir subtipo', description: err.message });
-          },
-        }
-      );
-    } else if (deleteConfirmState.type === 'equipamento' && deleteConfirmState.targetEquipamento) {
-      deleteMut.mutate(deleteConfirmState.targetEquipamento.id, {
-        onSuccess: () => {
-          toast({ title: 'Equipamento excluído com sucesso' });
-          setDeleteConfirmState({ open: false, type: null });
-        },
-        onError: (err: Error) => {
-          toast({ variant: 'destructive', title: 'Erro ao excluir equipamento', description: err.message });
-        },
-      });
-    }
-  };
-
-  const handleRefresh = () => {
-    equipamentosQuery.refetch();
-    tiposQuery.refetch();
-  };
-
-  const isSaving = createMut.isPending || updateMut.isPending;
-
-  if (equipamentosQuery.isLoading || tiposQuery.isLoading) {
-    return (
-      <div className="space-y-4">
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-          {[...Array(4)].map((_, i) => <Skeleton key={i} className="h-24" />)}
-        </div>
-        <Skeleton className="h-96" />
-      </div>
+  // Handlers de Características Dinâmicas (Decisão #3)
+  const openCaracteristicasModal = (tipo: TipoEquipamento) => {
+    const existing = allCaracteristicas.filter((c) => c.tipo_equipamento_id === tipo.id);
+    setCaractTargetTipo(tipo);
+    setDraftCaracteristicas(
+      existing.map((c) => ({
+        id: c.id,
+        tempKey: c.id,
+        nome: c.nome,
+        valores: (c.valores_caracteristica || []).map((v) => v.valor),
+        novoValor: '',
+      }))
     );
-  }
+    setCaractModalOpen(true);
+  };
 
-  if (equipamentosQuery.isError) {
-    return (
-      <Card>
-        <CardContent className="py-12 text-center">
-          <AlertCircle className="w-10 h-10 mx-auto mb-3 text-red-500" />
-          <p className="text-slate-700 font-medium">Não foi possível carregar os equipamentos.</p>
-          <p className="text-sm text-slate-500 mb-4">{equipamentosQuery.error?.message}</p>
-          <Button variant="outline" onClick={handleRefresh}>
-            <RefreshCw className="w-4 h-4 mr-2" /> Tentar novamente
-          </Button>
-        </CardContent>
-      </Card>
+  const addDraftCaracteristica = () => {
+    setDraftCaracteristicas((prev) => [
+      ...prev,
+      {
+        tempKey: `new_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        nome: '',
+        valores: [],
+        novoValor: '',
+      },
+    ]);
+  };
+
+  const addValorToDraft = (tempKey: string) => {
+    setDraftCaracteristicas((prev) =>
+      prev.map((c) => {
+        if (c.tempKey !== tempKey) return c;
+        const val = c.novoValor.trim();
+        if (!val || c.valores.includes(val)) return { ...c, novoValor: '' };
+        return { ...c, valores: [...c.valores, val], novoValor: '' };
+      })
     );
-  }
+  };
 
-  const kpiCards = [
-    { key: 'disponivel', label: 'Disponíveis', value: counts.disponivel, color: 'emerald', icon: CheckCircle },
-    { key: 'reservado', label: 'Reservados', value: counts.reservado, color: 'cyan', icon: Tag },
-    { key: 'emprestado', label: 'Emprestados', value: counts.emprestado, color: 'blue', icon: Package },
-    { key: 'manutencao', label: 'Manutenção', value: counts.manutencao, color: 'yellow', icon: Settings },
-  ];
+  const removeValorFromDraft = (tempKey: string, valToRemove: string) => {
+    setDraftCaracteristicas((prev) =>
+      prev.map((c) =>
+        c.tempKey === tempKey ? { ...c, valores: c.valores.filter((v) => v !== valToRemove) } : c
+      )
+    );
+  };
+
+  const handleSaveCaracteristicas = async () => {
+    if (!caractTargetTipo) return;
+    const payload: CaracteristicaInput[] = draftCaracteristicas
+      .map((c) => ({
+        id: c.id,
+        nome: c.nome.trim(),
+        valores: c.valores.filter(Boolean),
+      }))
+      .filter((c) => c.nome.length > 0);
+
+    try {
+      await saveCaracteristicasMut.mutateAsync({
+        tipoId: caractTargetTipo.id,
+        caracteristicas: payload,
+      });
+      toast({
+        title: 'Características salvas!',
+        description: `As especificações dinâmicas de "${caractTargetTipo.nome}" foram atualizadas.`,
+      });
+      setCaractModalOpen(false);
+    } catch (err: any) {
+      toast({
+        variant: 'destructive',
+        title: 'Erro ao salvar características',
+        description: err.message,
+      });
+    }
+  };
 
   return (
     <div className="space-y-6">
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-            {kpiCards.map(({ key, label, value, color, icon: Icon }) => (
-              <Card
-                key={key}
-                className="hover:shadow-md transition-shadow"
-                
-              >
-                <CardContent className="p-4">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <p className="text-sm text-slate-500">{label}</p>
-                      <p className={`text-2xl font-bold text-${color}-600`}>{value}</p>
-                    </div>
-                    <div className={`w-10 h-10 rounded-lg bg-${color}-100 flex items-center justify-center`}>
-                      <Icon className={`w-5 h-5 text-${color}-600`} />
-                    </div>
-                  </div>
-                </CardContent>
-              </Card>
-            ))}
-          </div>
-
-
-          {/* Header Banner */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-slate-900 text-white p-6 rounded-2xl shadow-md">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h3 className="text-xl font-bold flex items-center gap-2">
-            <FolderOpen className="w-6 h-6 text-amber-400" />
-            Equipamentos
-          </h3>
-          <p className="text-slate-300 text-xs md:text-sm mt-1">
-            Gerencie as pastas de equipamentos (tipos), seus modelos/subtipos específicos, características e estoque.
+          <h1 className="text-2xl font-bold text-slate-900 tracking-tight flex items-center gap-2">
+            <Package className="w-6 h-6 text-blue-600" />
+            Equipamentos & Características
+          </h1>
+          <p className="text-sm text-slate-500 mt-0.5">
+            Controle unitário de estoque físico, tag de manutenção e características dinâmicas por tipo.
           </p>
         </div>
-        <div className="flex items-center gap-2.5 flex-wrap">
+        <div className="flex items-center gap-2">
           <Button
-            onClick={() => openNewModal()}
-            className="gap-2 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-xl shadow-md shrink-0"
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              void equipamentosQuery.refetch();
+              void tiposQuery.refetch();
+              void caracteristicasQuery.refetch();
+            }}
           >
+            <RefreshCw className="w-4 h-4 mr-1.5" /> Atualizar
+          </Button>
+          <Button onClick={openNewEquipModal} className="bg-blue-600 hover:bg-blue-700 text-white gap-1.5">
             <Plus className="w-4 h-4" /> Novo Equipamento
           </Button>
-          {isManager ? (
-            <Button
-              onClick={openNewTipoModal}
-              className="gap-2 bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold rounded-xl shadow-lg shrink-0"
-            >
-              <FolderPlus className="w-5 h-5" /> Nova Pasta (Tipo)
-            </Button>
+        </div>
+      </div>
+
+      {/* KPIs */}
+      <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
+        <Card className="border-slate-200/80">
+          <CardContent className="p-4">
+            <p className="text-xs text-slate-500">Total no Estoque</p>
+            <p className="text-2xl font-bold text-slate-900 mt-1">{kpis.total}</p>
+          </CardContent>
+        </Card>
+        <Card className="border-emerald-200/70 bg-emerald-50/30">
+          <CardContent className="p-4">
+            <p className="text-xs text-emerald-700">Disponíveis</p>
+            <p className="text-2xl font-bold text-emerald-700 mt-1">{kpis.disponivel}</p>
+          </CardContent>
+        </Card>
+        <Card className="border-blue-200/70 bg-blue-50/30">
+          <CardContent className="p-4">
+            <p className="text-xs text-blue-700">Emprestados</p>
+            <p className="text-2xl font-bold text-blue-700 mt-1">{kpis.emprestado}</p>
+          </CardContent>
+        </Card>
+        <Card
+          className="border-amber-200/80 bg-amber-50/40 cursor-pointer hover:shadow-xs transition-shadow"
+          onClick={() => setStatusFilter(statusFilter === 'manutencao' ? 'todos' : 'manutencao')}
+        >
+          <CardContent className="p-4">
+            <p className="text-xs text-amber-800 flex items-center gap-1">
+              <Wrench className="w-3.5 h-3.5" /> Em Manutenção
+            </p>
+            <p className="text-2xl font-bold text-amber-700 mt-1">{kpis.manutencao}</p>
+          </CardContent>
+        </Card>
+        <Card className="border-slate-200/80">
+          <CardContent className="p-4">
+            <p className="text-xs text-slate-500">Tipos Cadastrados</p>
+            <p className="text-2xl font-bold text-slate-800 mt-1">{kpis.tipos}</p>
+          </CardContent>
+        </Card>
+      </div>
+
+      <Tabs defaultValue="estoque" className="space-y-4">
+        <TabsList className="bg-slate-100 p-1 rounded-xl">
+          <TabsTrigger value="estoque" className="rounded-lg gap-2">
+            <Package className="w-4 h-4" /> Estoque Físico ({equipamentos.length})
+          </TabsTrigger>
+          <TabsTrigger value="tipos" className="rounded-lg gap-2">
+            <Sparkles className="w-4 h-4" /> Tipos & Características ({tipos.length})
+          </TabsTrigger>
+        </TabsList>
+
+        {/* ABA 1: ESTOQUE FÍSICO */}
+        <TabsContent value="estoque" className="space-y-4">
+          <div className="flex flex-col sm:flex-row gap-3">
+            <div className="relative flex-1">
+              <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+              <Input
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                placeholder="Buscar por patrimônio, tipo ou localização..."
+                className="pl-9 bg-white"
+              />
+            </div>
+            <Select value={tipoFilter} onValueChange={setTipoFilter}>
+              <SelectTrigger className="w-full sm:w-52 bg-white">
+                <SelectValue placeholder="Filtrar por tipo" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="todos">Todos os tipos</SelectItem>
+                {tipos.map((t) => (
+                  <SelectItem key={t.id} value={t.id}>
+                    {t.nome}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Select value={statusFilter} onValueChange={setStatusFilter}>
+              <SelectTrigger className="w-full sm:w-48 bg-white">
+                <SelectValue placeholder="Filtrar por status" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="todos">Todos os status</SelectItem>
+                {Object.entries(STATUS_EQUIPAMENTO_UI).map(([k, v]) => (
+                  <SelectItem key={k} value={k}>
+                    {v.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          {equipamentosQuery.isLoading ? (
+            <div className="space-y-3">
+              <Skeleton className="h-20" />
+              <Skeleton className="h-20" />
+            </div>
+          ) : filteredEquipamentos.length === 0 ? (
+            <Card>
+              <CardContent className="p-10 text-center text-slate-500">
+                <Package className="w-10 h-10 mx-auto text-slate-300 mb-2" />
+                Nenhum equipamento encontrado para os filtros selecionados.
+              </CardContent>
+            </Card>
           ) : (
-            <Badge variant="outline" className="bg-slate-800 text-amber-300 border-slate-700 px-3 py-1.5 font-medium text-xs flex items-center gap-1.5 shrink-0">
-              <Lock className="w-3.5 h-3.5 text-amber-400" /> Apenas gerentes podem criar e editar tipos
-            </Badge>
-          )}
-        </div>
-      </div>
-
-      {/* Barra de Busca e Ações */}
-      <div className="flex flex-col sm:flex-row gap-4 justify-between items-center">
-        <div className="relative flex-1 w-full max-w-md">
-          <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 w-5 h-5 text-slate-400" />
-          <Input
-            placeholder="Buscar por pasta, modelo ou característica..."
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            className="pl-10"
-          />
-        </div>
-        <Button variant="outline" onClick={handleRefresh} className="gap-2 shrink-0 self-end sm:self-auto">
-          <RefreshCw className={`w-4 h-4 ${equipamentosQuery.isFetching ? 'animate-spin' : ''}`} />
-          Atualizar
-        </Button>
-      </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            {filteredTipos.map((tipo) => {
-              const subtipos = getSubtiposTipo(tipo.schema_especificacoes);
-              const totalItemsDoTipo = equipamentos.filter((e) => e.tipo_id === tipo.id).length;
-
-              const hasMoreThanTwo = subtipos.length > 2;
-              const isExpanded = expandedTipos[tipo.id] ?? false;
-              const visibleSubtipos = (hasMoreThanTwo && !isExpanded) ? subtipos.slice(0, 2) : subtipos;
-
-              return (
-                <div
-                  key={tipo.id}
-                  className="border border-amber-200/80 bg-gradient-to-br from-amber-50/30 via-white to-amber-50/10 rounded-2xl shadow-sm overflow-hidden p-5 transition-all hover:shadow-md flex flex-col justify-between"
-                >
-                  <div>
-                    {/* Cabeçalho do Tipo */}
-                    <div className="flex flex-col gap-3 pb-4 border-b border-amber-200/50">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+              {filteredEquipamentos.map((eq) => {
+                const attrs = getAtributosEquipamento(eq.atributos_especificos);
+                const isManutencao = eq.status === 'manutencao';
+                return (
+                  <Card
+                    key={eq.id}
+                    className={`border transition-all hover:shadow-sm ${
+                      isManutencao ? 'border-amber-300 bg-amber-50/20' : 'border-slate-200'
+                    }`}
+                  >
+                    <CardContent className="p-4 space-y-3">
                       <div className="flex items-start justify-between gap-2">
-                        <div className="flex items-start gap-3.5">
-                          <div
-                            className="w-12 h-12 rounded-xl bg-amber-100 border border-amber-200 flex items-center justify-center text-amber-700 shrink-0 shadow-sm cursor-pointer hover:bg-amber-200/80 transition-colors"
-                            onClick={() => hasMoreThanTwo && toggleTipoExpand(tipo.id)}
-                            title={hasMoreThanTwo ? (isExpanded ? 'Recolher tipo' : 'Expandir tipo') : undefined}
+                        <div className="min-w-0">
+                          <p className="font-mono text-sm font-bold text-slate-900 truncate">
+                            {eq.codigo_patrimonio}
+                          </p>
+                          <p className="text-xs text-slate-600 flex items-center gap-1 mt-0.5">
+                            <Tag className="w-3 h-3 text-blue-600" />
+                            {eq.tipo?.nome || 'Tipo não informado'}
+                          </p>
+                        </div>
+                        <StatusBadge status={eq.status} />
+                      </div>
+
+                      <div className="text-xs text-slate-500 space-y-1">
+                        <p>
+                          Conservação:{' '}
+                          <span className="font-medium text-slate-700">
+                            {eq.estado_conservacao || String(attrs.estado_conservacao || 'Bom')}
+                          </span>
+                        </p>
+                        {attrs.localizacao && (
+                          <p className="flex items-center gap-1">
+                            <MapPin className="w-3 h-3" /> {String(attrs.localizacao)}
+                          </p>
+                        )}
+                      </div>
+
+                      <div className="flex items-center justify-between pt-2 border-t border-slate-100">
+                        {(eq.status === 'disponivel' || eq.status === 'manutencao') ? (
+                          <Button
+                            size="sm"
+                            variant={isManutencao ? 'default' : 'outline'}
+                            className={
+                              isManutencao
+                                ? 'h-7 text-xs bg-emerald-600 hover:bg-emerald-700 text-white gap-1'
+                                : 'h-7 text-xs border-amber-300 text-amber-800 hover:bg-amber-50 gap-1'
+                            }
+                            onClick={() => handleToggleManutencao(eq)}
+                            disabled={updateMut.isPending}
                           >
-                            <Folder className="w-6 h-6 fill-amber-300" />
-                          </div>
-                          <div>
-                            <div className="flex items-center gap-1.5 flex-wrap">
-                              <h4 className="text-lg font-bold text-slate-900">{tipo.nome}</h4>
-                              <Badge className="bg-amber-100 text-amber-800 border-amber-200 font-semibold text-xs">
-                                Tipo
-                              </Badge>
-                            </div>
-                            <div className="flex items-center gap-1.5 mt-1 flex-wrap">
-                              <Badge className="bg-blue-50 text-blue-700 border-blue-200 font-medium text-[11px]">
-                                <Layers className="w-3 h-3 mr-1 text-blue-500" /> {subtipos.length} Subtipo(s)
-                              </Badge>
-                              <Badge className="bg-slate-100 text-slate-700 border-slate-200 font-medium text-[11px]">
-                                <Package className="w-3 h-3 mr-1 text-slate-500" /> {totalItemsDoTipo} Equipamento(s)
-                              </Badge>
-                              {hasMoreThanTwo && (
-                                <Badge
-                                  onClick={(e: React.MouseEvent) => { e.stopPropagation(); toggleTipoExpand(tipo.id); }}
-                                  className={`cursor-pointer transition-colors text-[11px] font-semibold ${
-                                    isExpanded
-                                      ? 'bg-amber-200 text-amber-900 border-amber-300 hover:bg-amber-300'
-                                      : 'bg-amber-500 text-slate-950 font-bold hover:bg-amber-600'
-                                  }`}
+                            {isManutencao ? (
+                              <>
+                                <CheckCircle className="w-3.5 h-3.5" /> Concluir Reparo
+                              </>
+                            ) : (
+                              <>
+                                <Wrench className="w-3.5 h-3.5" /> Manutenção
+                              </>
+                            )}
+                          </Button>
+                        ) : (
+                          <span className="text-[11px] text-slate-400">Em uso / bloqueado</span>
+                        )}
+
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <Button variant="ghost" size="icon" className="h-7 w-7">
+                              <MoreVertical className="w-4 h-4" />
+                            </Button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end">
+                            <DropdownMenuItem onClick={() => setDetailEquip(eq)}>
+                              <Eye className="w-4 h-4 mr-2" /> Detalhes
+                            </DropdownMenuItem>
+                            <DropdownMenuItem onClick={() => openEditEquipModal(eq)}>
+                              <Edit className="w-4 h-4 mr-2" /> Editar
+                            </DropdownMenuItem>
+                            {isManager && (
+                              <>
+                                <DropdownMenuSeparator />
+                                <DropdownMenuItem
+                                  onClick={() => handleDeleteEquip(eq)}
+                                  className="text-red-600"
                                 >
-                                  {isExpanded ? (
-                                    <span className="flex items-center gap-1"><ChevronUp className="w-3 h-3" /> Expandido</span>
-                                  ) : (
-                                    <span className="flex items-center gap-1"><ChevronDown className="w-3 h-3" /> Recolhido (+{subtipos.length - 2})</span>
-                                  )}
-                                </Badge>
-                              )}
+                                  <Trash2 className="w-4 h-4 mr-2" /> Excluir
+                                </DropdownMenuItem>
+                              </>
+                            )}
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      </div>
+                    </CardContent>
+                  </Card>
+                );
+              })}
+            </div>
+          )}
+        </TabsContent>
+
+        {/* ABA 2: TIPOS E CARACTERÍSTICAS DINÂMICAS (DECISÃO #3) */}
+        <TabsContent value="tipos" className="space-y-4">
+          <div className="flex justify-between items-center">
+            <p className="text-sm text-slate-600">
+              Cadastre características e valores possíveis para cada tipo de equipamento (exibidos como opcionais com &quot;Não sei&quot; na Nova Solicitação).
+            </p>
+            {isManager && (
+              <Button onClick={openNewTipoModal} className="bg-blue-600 hover:bg-blue-700 text-white gap-1.5">
+                <Plus className="w-4 h-4" /> Novo Tipo
+              </Button>
+            )}
+          </div>
+
+          {tiposQuery.isLoading ? (
+            <Skeleton className="h-40" />
+          ) : tipos.length === 0 ? (
+            <Card>
+              <CardContent className="p-10 text-center text-slate-500">
+                <Layers className="w-10 h-10 mx-auto text-slate-300 mb-2" />
+                Nenhum tipo de equipamento cadastrado.
+              </CardContent>
+            </Card>
+          ) : (
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              {tipos.map((tipo) => {
+                const caractsDoTipo = allCaracteristicas.filter((c) => c.tipo_equipamento_id === tipo.id);
+                const qtdUnidades = equipamentos.filter((e) => e.tipo_id === tipo.id).length;
+
+                return (
+                  <Card key={tipo.id} className="border-slate-200 shadow-xs">
+                    <CardContent className="p-5 space-y-4">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="flex items-start gap-3 min-w-0">
+                          {tipo.imagem_ilustrativa_url ? (
+                            <img
+                              src={tipo.imagem_ilustrativa_url}
+                              alt={tipo.nome}
+                              className="w-14 h-14 rounded-xl object-cover border border-slate-200 shrink-0"
+                            />
+                          ) : (
+                            <div className="w-14 h-14 rounded-xl bg-blue-50 border border-blue-100 flex items-center justify-center shrink-0">
+                              <Package className="w-6 h-6 text-blue-600" />
                             </div>
-                            <p className="text-xs text-slate-600 mt-2 line-clamp-2">
-                              {tipo.descricao || 'Sem descrição cadastrada para este tipo.'}
+                          )}
+                          <div className="min-w-0">
+                            <h3 className="font-bold text-slate-900 text-base truncate">{tipo.nome}</h3>
+                            <p className="text-xs text-slate-500 line-clamp-2 mt-0.5">
+                              {tipo.descricao || 'Sem descrição.'}
                             </p>
+                            <div className="flex items-center gap-2 mt-2 flex-wrap">
+                              <Badge variant="outline" className="text-[11px]">
+                                {qtdUnidades} unidade(s)
+                              </Badge>
+                              <Badge variant="secondary" className="text-[11px]">
+                                Limite: {tipo.limite_renovacoes ?? 2} renovações
+                              </Badge>
+                            </div>
                           </div>
                         </div>
 
@@ -890,16 +731,16 @@ export default function Equipamentos() {
                           <div className="flex items-center gap-1 shrink-0">
                             <Button
                               size="sm"
-                              onClick={(e: React.MouseEvent) => { e.stopPropagation(); openNewSubtipoModal(tipo.id); }}
-                              className="bg-blue-600 hover:bg-blue-700 text-white gap-1 rounded-xl text-xs font-semibold shadow-xs h-8 px-2.5"
+                              variant="outline"
+                              className="h-8 text-xs gap-1 border-blue-200 text-blue-700 hover:bg-blue-50"
+                              onClick={() => openCaracteristicasModal(tipo)}
                             >
-                              <Plus className="w-3.5 h-3.5" /> Subtipo
+                              <Sparkles className="w-3.5 h-3.5" /> Características
                             </Button>
-
                             <DropdownMenu>
-                              <DropdownMenuTrigger asChild onClick={(e: React.MouseEvent) => e.stopPropagation()}>
-                                <Button variant="outline" size="icon" className="h-8 w-8 rounded-xl border-slate-200">
-                                  <MoreVertical className="w-4 h-4 text-slate-600" />
+                              <DropdownMenuTrigger asChild>
+                                <Button variant="ghost" size="icon" className="h-8 w-8">
+                                  <MoreVertical className="w-4 h-4" />
                                 </Button>
                               </DropdownMenuTrigger>
                               <DropdownMenuContent align="end">
@@ -918,996 +759,384 @@ export default function Equipamentos() {
                           </div>
                         )}
                       </div>
-                    </div>
 
-                    {/* Conteúdo do Tipo: Cards de Subtipos */}
-                    <div className="mt-4">
-                      <div className="flex items-center justify-between mb-3">
-                        <p className="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
-                          <Sparkles className="w-3.5 h-3.5 text-amber-500" /> Subtipos de {tipo.nome}
+                      <div className="pt-3 border-t border-slate-100 space-y-2">
+                        <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                          Características Dinâmicas ({caractsDoTipo.length})
                         </p>
-                        {hasMoreThanTwo && (
-                          <span className="text-[11px] font-medium text-slate-500">
-                            Mostrando {visibleSubtipos.length} de {subtipos.length}
-                          </span>
-                        )}
-                      </div>
-
-                      {subtipos.length === 0 ? (
-                        <div className="bg-white/80 border border-dashed border-slate-200 rounded-xl p-5 text-center">
-                          <Layers className="w-7 h-7 mx-auto text-slate-300 mb-2" />
-                          <p className="text-xs font-medium text-slate-700">Nenhum subtipo cadastrado neste tipo</p>
-                          {isManager && (
-                            <p className="text-[11px] text-slate-400 mt-1">
-                              Clique em <strong className="text-blue-600">"+ Subtipo"</strong> acima para adicionar modelos.
-                            </p>
-                          )}
-                        </div>
-                      ) : (
-                        <div className="grid grid-cols-1 gap-3.5">
-                          {visibleSubtipos.map((sub) => {
-                            const countSubtipoItems = equipamentos.filter((e) => {
-                              if (e.tipo_id !== tipo.id) return false;
-                              const attrs = getAtributosEquipamento(e.atributos_especificos);
-                              return attrs.subtipo_id === sub.id || attrs.subtipo_nome === sub.nome;
-                            }).length;
-
-                            const cats = sub.categorias || [];
-
-                            return (
-                              <div
-                                key={sub.id}
-                                className="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-xs hover:shadow-md transition-all flex flex-col justify-between group"
-                              >
-                                <div>
-                                  {/* Imagem de Referência ou Banner */}
-                                  {sub.imagem_url ? (
-                                    <div className="relative h-28 bg-slate-100 overflow-hidden border-b border-slate-100">
-                                      <img
-                                        src={sub.imagem_url}
-                                        alt={sub.nome}
-                                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                                        onError={(e) => {
-                                          (e.target as HTMLElement).style.display = 'none';
-                                        }}
-                                      />
-                                      <Badge className="absolute top-2 right-2 bg-black/60 backdrop-blur-md text-white text-[10px] border-none">
-                                        Referência
-                                      </Badge>
-                                    </div>
-                                  ) : (
-                                    <div className="h-12 bg-gradient-to-r from-slate-100 to-indigo-50/50 flex items-center justify-between px-3 border-b border-slate-100">
-                                      <div className="w-7 h-7 rounded-lg bg-indigo-100 flex items-center justify-center text-indigo-600">
-                                        <Tag className="w-3.5 h-3.5" />
-                                      </div>
-                                      <Badge className="bg-slate-200/70 text-slate-600 text-[10px] border-none">
-                                        Sem foto
-                                      </Badge>
-                                    </div>
-                                  )}
-
-                                  <div className="p-3.5 space-y-2">
-                                    <div className="flex items-start justify-between gap-2">
-                                      <h5 className="font-bold text-slate-900 text-sm group-hover:text-blue-600 transition-colors">
-                                        {sub.nome}
-                                      </h5>
-                                      {isManager && (
-                                        <div className="flex items-center gap-1 shrink-0">
-                                          <button
-                                            type="button"
-                                            onClick={() => openEditSubtipoModal(tipo.id, sub)}
-                                            className="p-1 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded transition-colors"
-                                            title="Editar Subtipo"
-                                          >
-                                            <Edit className="w-3.5 h-3.5" />
-                                          </button>
-                                          <button
-                                            type="button"
-                                            onClick={() => handleDeleteSubtipo(tipo.id, sub)}
-                                            className="p-1 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded transition-colors"
-                                            title="Excluir Subtipo"
-                                          >
-                                            <Trash2 className="w-3.5 h-3.5" />
-                                          </button>
-                                        </div>
-                                      )}
-                                    </div>
-
-                                    <p className="text-xs text-slate-500 leading-relaxed line-clamp-2">
-                                      {sub.descricao || 'Sem descrição cadastrada.'}
-                                    </p>
-
-                                    {/* Badges de Características / Especificações */}
-                                    {sub.caracteristicas && Object.keys(sub.caracteristicas).length > 0 && (
-                                      <div className="pt-1">
-                                        <p className="text-[10px] font-semibold uppercase text-slate-400 mb-1">
-                                          Características:
-                                        </p>
-                                        <div className="flex flex-wrap gap-1">
-                                          {Object.entries(sub.caracteristicas).map(([k, v]) => (
-                                            <Badge
-                                              key={k}
-                                              variant="outline"
-                                              className="text-[10px] px-1.5 py-0.5 font-medium bg-amber-50 text-amber-800 border-amber-200"
-                                            >
-                                              <Sparkles className="w-2.5 h-2.5 mr-1 text-amber-600 inline" />
-                                              {k}: {String(v)}
-                                            </Badge>
-                                          ))}
-                                        </div>
-                                      </div>
-                                    )}
-
-                                    {/* Badges de Categorias / Campos Definidos */}
-                                    {cats.length > 0 && (
-                                      <div className="pt-1">
-                                        <p className="text-[10px] font-semibold uppercase text-slate-400 mb-1">
-                                          Campos Personalizados:
-                                        </p>
-                                        <div className="flex flex-wrap gap-1">
-                                          {cats.map((c) => (
-                                            <Badge
-                                              key={c.id}
-                                              variant="outline"
-                                              className={`text-[10px] px-1.5 py-0.5 font-medium ${
-                                                c.tipo_dado === 'booleano'
-                                                  ? 'bg-purple-50 text-purple-700 border-purple-200'
-                                                  : 'bg-blue-50 text-blue-700 border-blue-200'
-                                              }`}
-                                            >
-                                              {c.tipo_dado === 'booleano' ? (
-                                                <ToggleLeft className="w-2.5 h-2.5 mr-1 text-purple-600 inline" />
-                                              ) : (
-                                                <Hash className="w-2.5 h-2.5 mr-1 text-blue-600 inline" />
-                                              )}
-                                              {c.nome} ({c.tipo_dado === 'booleano' ? 'Sim/Não' : 'Número'})
-                                            </Badge>
-                                          ))}
-                                        </div>
-                                      </div>
-                                    )}
-                                  </div>
-                                </div>
-
-                                <div className="px-3.5 py-2 bg-slate-50 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
-                                  <span className="flex items-center gap-1 font-medium text-slate-600">
-                                    <Package className="w-3.5 h-3.5 text-blue-500" />
-                                    {countSubtipoItems} em estoque
-                                  </span>
-                                  {sub.created_at && (
-                                    <span className="text-[10px] text-slate-400">
-                                      {moment(sub.created_at).format('DD/MM/YYYY')}
-                                    </span>
-                                  )}
+                        {caractsDoTipo.length === 0 ? (
+                          <p className="text-xs text-slate-400 italic">
+                            Nenhuma característica cadastrada para este tipo.
+                          </p>
+                        ) : (
+                          <div className="space-y-2">
+                            {caractsDoTipo.map((c) => (
+                              <div key={c.id} className="bg-slate-50 rounded-lg p-2.5 border border-slate-200/70">
+                                <p className="text-xs font-semibold text-slate-800">{c.nome}</p>
+                                <div className="flex flex-wrap gap-1.5 mt-1.5">
+                                  {(c.valores_caracteristica || []).map((v) => (
+                                    <Badge
+                                      key={v.id}
+                                      variant="secondary"
+                                      className="bg-white border border-slate-200 text-slate-700 text-[11px]"
+                                    >
+                                      {v.valor}
+                                    </Badge>
+                                  ))}
                                 </div>
                               </div>
-                            );
-                          })}
-                        </div>
-                      )}
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    </CardContent>
+                  </Card>
+                );
+              })}
+            </div>
+          )}
+        </TabsContent>
+      </Tabs>
 
-                      {/* Botão de Expandir / Recolher se houver mais de 2 subtipos */}
-                      {hasMoreThanTwo && (
-                        <Button
-                          type="button"
-                          variant="outline"
-                          onClick={() => toggleTipoExpand(tipo.id)}
-                          className="w-full mt-3 border-amber-300 bg-amber-50/80 hover:bg-amber-100 text-amber-900 font-semibold text-xs flex items-center justify-center gap-1.5 transition-colors rounded-xl py-2"
-                        >
-                          {isExpanded ? (
-                            <>
-                              <ChevronUp className="w-4 h-4 text-amber-700" /> Recolher tipo (mostrando todos os {subtipos.length} subtipos)
-                            </>
-                          ) : (
-                            <>
-                              <ChevronDown className="w-4 h-4 text-amber-700" /> Expandir tipo (+{subtipos.length - 2} subtipos recolhidos)
-                            </>
-                          )}
-                        </Button>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
-
-            {filteredTipos.length === 0 && (
-              <div className="col-span-full text-center py-16 bg-white rounded-2xl border border-dashed border-slate-200">
-                <Folder className="w-16 h-16 mx-auto mb-3 text-amber-300 opacity-60" />
-                <h4 className="text-lg font-bold text-slate-800">Nenhum tipo cadastrado</h4>
-                <p className="text-sm text-slate-500 mt-1 max-w-sm mx-auto">
-                  Clique no botão "Novo Tipo" para criar seu primeiro tipo de equipamento.
-                </p>
-                <Button onClick={openNewTipoModal} className="mt-4 bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold rounded-xl">
-                  <FolderPlus className="w-4 h-4 mr-2" /> Criar Primeiro Tipo
-                </Button>
-              </div>
-            )}
-          </div>
-
-      {/* Modal Equipamento com Etapas Sequenciais (Tipo -> Subtipo -> Especificações -> Dados) */}
-      <Dialog open={modalOpen} onOpenChange={setModalOpen}>
-        <DialogContent className="max-w-xl max-h-[90vh] overflow-y-auto">
+      {/* Modal Criar/Editar Equipamento Físico */}
+      <Dialog open={equipModalOpen} onOpenChange={setEquipModalOpen}>
+        <DialogContent className="max-w-md">
           <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <Package className="w-5 h-5 text-blue-600" />
-              {isEditing ? 'Editar Equipamento' : 'Novo Equipamento'}
-            </DialogTitle>
+            <DialogTitle>{editingEquip ? 'Editar Equipamento' : 'Novo Equipamento Físico'}</DialogTitle>
             <DialogDescription>
-              Selecione primeiro a Pasta (Tipo), em seguida o Subtipo, preencha as especificações e conclua o cadastro.
+              Controle patrimonial unitário em estoque. Itens com status &quot;Em Manutenção&quot; ficam bloqueados para reserva.
             </DialogDescription>
           </DialogHeader>
-
-          <div className="space-y-6 py-3">
-            {/* ETAPA 1: Tipo / Pasta */}
-            <div className="p-4 bg-amber-50/50 border border-amber-200/80 rounded-2xl space-y-2">
-              <div className="flex items-center justify-between">
-                <Label className="text-xs font-bold uppercase tracking-wider text-amber-900 flex items-center gap-1.5">
-                  <span className="w-5 h-5 rounded-full bg-amber-500 text-slate-950 font-extrabold text-[11px] flex items-center justify-center">1</span>
-                  Selecione a Pasta (Tipo) *
-                </Label>
-                {selectedTipoForEquipment && (
-                  <Badge className="bg-amber-100 text-amber-900 border-amber-300 font-bold text-xs">
-                    <Folder className="w-3 h-3 mr-1 fill-amber-400" /> {selectedTipoForEquipment.nome}
-                  </Badge>
-                )}
-              </div>
+          <div className="space-y-3 py-2">
+            <div>
+              <Label>Código de Patrimônio *</Label>
+              <Input
+                value={formData.codigo_patrimonio}
+                onChange={(e) => setFormData({ ...formData, codigo_patrimonio: e.target.value })}
+                placeholder="Ex: CDB-2026-0001"
+              />
+            </div>
+            <div>
+              <Label>Tipo de Equipamento *</Label>
               <Select
                 value={formData.tipo_id}
-                onValueChange={(v) =>
-                  setFormData({
-                    ...formData,
-                    tipo_id: v,
-                    subtipo_id: '',
-                    subtipo_nome: '',
-                    valores_categorias: {},
-                  })
-                }
+                onValueChange={(v) => setFormData({ ...formData, tipo_id: v })}
               >
-                <SelectTrigger className="bg-white"><SelectValue placeholder="Selecione o Tipo/Pasta..." /></SelectTrigger>
+                <SelectTrigger>
+                  <SelectValue placeholder="Selecione o tipo" />
+                </SelectTrigger>
                 <SelectContent>
-                  {tipos.map((tipo) => (
-                    <SelectItem key={tipo.id} value={tipo.id}>
-                      <span className="font-semibold">{tipo.nome}</span>
-                      {tipo.descricao ? ` — ${tipo.descricao}` : ''}
+                  {tipos.map((t) => (
+                    <SelectItem key={t.id} value={t.id}>
+                      {t.nome}
                     </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
             </div>
-
-            {/* ETAPA 2: Subtipo */}
-            <div className={`p-4 border rounded-2xl transition-all space-y-2 ${formData.tipo_id ? 'bg-indigo-50/40 border-indigo-200' : 'bg-slate-50 border-slate-200 opacity-60'}`}>
-              <div className="flex items-center justify-between">
-                <Label className="text-xs font-bold uppercase tracking-wider text-indigo-900 flex items-center gap-1.5">
-                  <span className="w-5 h-5 rounded-full bg-indigo-600 text-white font-extrabold text-[11px] flex items-center justify-center">2</span>
-                  Selecione o Subtipo *
-                </Label>
-                {selectedSubtipoObj && (
-                  <Badge className="bg-indigo-100 text-indigo-900 border-indigo-300 font-bold text-xs">
-                    <Tag className="w-3 h-3 mr-1" /> {selectedSubtipoObj.nome}
-                  </Badge>
-                )}
-              </div>
-
-              {!formData.tipo_id ? (
-                <p className="text-xs text-slate-400 italic">Selecione uma pasta (Tipo) no passo 1 acima para carregar os subtipos.</p>
-              ) : availableSubtipos.length === 0 ? (
-                <div className="p-3 bg-amber-50 rounded-xl border border-amber-200 text-xs text-amber-800">
-                  Esta pasta ({selectedTipoForEquipment?.nome}) não possui subtipos específicos cadastrados. Você pode prosseguir ou adicionar subtipos na aba "Pastas de Tipos".
-                </div>
-              ) : (
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <Label>Status</Label>
                 <Select
-                  value={formData.subtipo_id}
-                  onValueChange={(subId) => {
-                    const subObj = availableSubtipos.find((s) => s.id === subId);
-                    setFormData({
-                      ...formData,
-                      subtipo_id: subId,
-                      subtipo_nome: subObj ? subObj.nome : '',
-                      valores_categorias: {},
-                    });
-                  }}
+                  value={formData.status}
+                  onValueChange={(v) => setFormData({ ...formData, status: v as StatusEquipamento })}
                 >
-                  <SelectTrigger className="bg-white"><SelectValue placeholder="Selecione o subtipo correspondente..." /></SelectTrigger>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
                   <SelectContent>
-                    {availableSubtipos.map((sub) => (
-                      <SelectItem key={sub.id} value={sub.id}>
-                        <span className="font-semibold">{sub.nome}</span>
-                        {sub.descricao ? ` (${sub.descricao})` : ''}
+                    {Object.entries(STATUS_EQUIPAMENTO_UI).map(([k, v]) => (
+                      <SelectItem key={k} value={k}>
+                        {v.label}
                       </SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
-              )}
+              </div>
+              <div>
+                <Label>Estado de Conservação</Label>
+                <Select
+                  value={formData.estado_conservacao}
+                  onValueChange={(v) => setFormData({ ...formData, estado_conservacao: v })}
+                >
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="Novo">Novo</SelectItem>
+                    <SelectItem value="Bom">Bom</SelectItem>
+                    <SelectItem value="Regular">Regular</SelectItem>
+                    <SelectItem value="Necessita reparo">Necessita reparo</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
             </div>
-
-            {/* ETAPA 3: Requisitos / Especificações do Subtipo */}
-            {selectedSubtipoObj && (
-              <div className="p-4 bg-blue-50/50 border border-blue-200 rounded-2xl space-y-3">
-                <div className="flex items-center justify-between">
-                  <Label className="text-xs font-bold uppercase tracking-wider text-blue-900 flex items-center gap-1.5">
-                    <span className="w-5 h-5 rounded-full bg-blue-600 text-white font-extrabold text-[11px] flex items-center justify-center">3</span>
-                    Especificações do Subtipo ({selectedSubtipoObj.nome})
-                  </Label>
-                </div>
-
-                {!selectedSubtipoObj.categorias || selectedSubtipoObj.categorias.length === 0 ? (
-                  <p className="text-xs text-slate-500 italic bg-white p-3 rounded-xl border border-slate-200">
-                    Este subtipo não possui especificações/categorias adicionais configuradas.
-                  </p>
-                ) : (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-                    {selectedSubtipoObj.categorias.map((cat) => {
-                      const val = formData.valores_categorias[cat.id];
-                      return (
-                        <div key={cat.id} className="space-y-1 bg-white p-3 rounded-xl border border-slate-200">
-                          <Label className="text-xs font-bold text-slate-800 flex items-center justify-between">
-                            <span>{cat.nome} *</span>
-                            <Badge variant="outline" className="text-[10px] font-normal">
-                              {cat.tipo_dado === 'booleano' ? 'Sim/Não' : 'Número'}
-                            </Badge>
-                          </Label>
-
-                          {cat.tipo_dado === 'booleano' ? (
-                            <Select
-                              value={val === true ? 'sim' : val === false ? 'nao' : ''}
-                              onValueChange={(v) =>
-                                setFormData((prev) => ({
-                                  ...prev,
-                                  valores_categorias: {
-                                    ...prev.valores_categorias,
-                                    [cat.id]: v === 'sim' ? true : v === 'nao' ? false : false,
-                                  },
-                                }))
-                              }
-                            >
-                              <SelectTrigger className="h-9 text-xs bg-slate-50">
-                                <SelectValue placeholder="Selecione Sim ou Não" />
-                              </SelectTrigger>
-                              <SelectContent>
-                                <SelectItem value="sim">Sim</SelectItem>
-                                <SelectItem value="nao">Não</SelectItem>
-                              </SelectContent>
-                            </Select>
-                          ) : (
-                            <Input
-                              type="number"
-                              placeholder="Digite o valor numérico"
-                              className="h-9 text-xs bg-slate-50"
-                              value={val !== undefined ? String(val) : ''}
-                              onChange={(e) =>
-                                setFormData((prev) => ({
-                                  ...prev,
-                                  valores_categorias: {
-                                    ...prev.valores_categorias,
-                                    [cat.id]: e.target.value !== '' ? Number(e.target.value) : '',
-                                  },
-                                }))
-                              }
-                            />
-                          )}
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-            )}
-
-            {/* ETAPA 4: Dados do Equipamento */}
-            <div className="p-4 bg-slate-50 border border-slate-200 rounded-2xl space-y-4">
-              <Label className="text-xs font-bold uppercase tracking-wider text-slate-900 flex items-center gap-1.5">
-                <span className="w-5 h-5 rounded-full bg-slate-800 text-white font-extrabold text-[11px] flex items-center justify-center">4</span>
-                Informações de Controle e Conservação
-              </Label>
-
-              <div className="space-y-4">
-                <div>
-                  <Label>Código do Patrimônio *</Label>
-                  <Input
-                    value={formData.codigo_patrimonio}
-                    onChange={(e) => setFormData({ ...formData, codigo_patrimonio: e.target.value })}
-                    placeholder="EQ-2024-0001"
-                    className="bg-white font-mono font-bold text-sm"
-                  />
-                </div>
-
-                <div className="grid grid-cols-2 gap-4">
-                  <div>
-                    <Label>Estado de Conservação</Label>
-                    <Select
-                      value={formData.estado_conservacao}
-                      onValueChange={(v) => setFormData({ ...formData, estado_conservacao: v })}
-                    >
-                      <SelectTrigger className="bg-white"><SelectValue /></SelectTrigger>
-                      <SelectContent>
-                        {Object.entries({ novo: 'Novo', bom: 'Bom', regular: 'Regular', necessita_manutencao: 'Necessita manutenção' }).map(([k, label]) => (
-                          <SelectItem key={k} value={k}>{label}</SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  <div>
-                    <Label>Status</Label>
-                    <Select
-                      value={formData.status}
-                      onValueChange={(v) => setFormData({ ...formData, status: v })}
-                    >
-                      <SelectTrigger className="bg-white"><SelectValue /></SelectTrigger>
-                      <SelectContent>
-                        {Object.entries(STATUS_EQUIPAMENTO_UI).map(([k, v]) => (
-                          <SelectItem key={k} value={k}>{v.label}</SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  <div>
-                    <Label>Valor Nominal (R$)</Label>
-                    <Input
-                      type="number"
-                      min="0"
-                      step="0.01"
-                      value={formData.valor_nominal}
-                      onChange={(e) => setFormData({ ...formData, valor_nominal: e.target.value })}
-                      placeholder="Ex: 150.00"
-                      className="bg-white"
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <Label>Localização em Estoque</Label>
-                  <Input
-                    value={formData.localizacao}
-                    onChange={(e) => setFormData({ ...formData, localizacao: e.target.value })}
-                    placeholder="Ex: Depósito Central, Prateleira A3"
-                    className="bg-white"
-                  />
-                </div>
-
-                <div>
-                  <Label>Observações Adicionais</Label>
-                  <Textarea
-                    value={formData.observacoes}
-                    onChange={(e) => setFormData({ ...formData, observacoes: e.target.value })}
-                    placeholder="Observações sobre o estado ou histórico do equipamento..."
-                    className="bg-white"
-                  />
-                </div>
-              </div>
+            <div>
+              <Label>Localização no Estoque</Label>
+              <Input
+                value={formData.localizacao}
+                onChange={(e) => setFormData({ ...formData, localizacao: e.target.value })}
+                placeholder="Ex: Prateleira B2 - Sede"
+              />
+            </div>
+            <div>
+              <Label>Observações</Label>
+              <Textarea
+                value={formData.observacoes}
+                onChange={(e) => setFormData({ ...formData, observacoes: e.target.value })}
+                rows={2}
+              />
             </div>
           </div>
-
           <DialogFooter>
-            <Button variant="outline" onClick={() => setModalOpen(false)}>Cancelar</Button>
+            <Button variant="outline" onClick={() => setEquipModalOpen(false)}>
+              Cancelar
+            </Button>
             <Button
-              onClick={handleSave}
-              disabled={isSaving || !formData.codigo_patrimonio.trim() || !formData.tipo_id}
-              className="bg-blue-600 hover:bg-blue-700 text-white font-bold"
+              onClick={handleSaveEquip}
+              disabled={createMut.isPending || updateMut.isPending}
+              className="bg-blue-600 hover:bg-blue-700 text-white"
             >
-              {isSaving && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
-              {isEditing ? 'Salvar Alterações' : 'Concluir Cadastro'}
+              {(createMut.isPending || updateMut.isPending) && (
+                <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+              )}
+              Salvar
             </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
 
-      {/* Modal Tipo (Pasta) */}
-      <Dialog open={tipoModalOpen} onOpenChange={setTipoModalOpen}>
-        <DialogContent className="max-w-md max-h-[80vh] overflow-y-auto">
+      {/* Modal Detalhes Equipamento */}
+      <Dialog open={!!detailEquip} onOpenChange={(o: boolean) => !o && setDetailEquip(null)}>
+        <DialogContent className="max-w-md">
           <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <Folder className="w-5 h-5 text-amber-500 fill-amber-200" />
-              {isEditingTipo ? 'Editar Pasta de Equipamento' : 'Nova Pasta de Equipamento (Tipo)'}
-            </DialogTitle>
-            <DialogDescription>
-              {isEditingTipo
-                ? 'Atualize o nome e descrição desta categoria/pasta.'
-                : 'Cadastre um novo tipo de equipamento que funcionará como uma pasta de categoria.'}
-            </DialogDescription>
+            <DialogTitle>Detalhes do Equipamento</DialogTitle>
+            <DialogDescription>{detailEquip?.codigo_patrimonio}</DialogDescription>
           </DialogHeader>
-          <div className="space-y-4 py-4">
-            <div>
-              <Label>Nome da Pasta (Tipo) *</Label>
-              <Input
-                value={tipoFormData.nome}
-                onChange={(e) => setTipoFormData({ ...tipoFormData, nome: e.target.value })}
-                placeholder="Ex: Cadeira de Rodas, Muleta, Andador"
-                className="mt-1"
-              />
-            </div>
-            <div>
-              <Label>Descrição da Categoria</Label>
-              <Textarea
-                value={tipoFormData.descricao}
-                onChange={(e) => setTipoFormData({ ...tipoFormData, descricao: e.target.value })}
-                placeholder="Descrição geral sobre os equipamentos desta pasta..."
-                rows={3}
-                className="mt-1"
-              />
-            </div>
-            <div className="space-y-2">
-              <Label className="flex items-center gap-1.5">
-                <ImageIcon className="w-4 h-4 text-amber-500" /> Imagem Ilustrativa (URL ou Arquivo)
-              </Label>
-              <Input
-                value={tipoFormData.imagem_ilustrativa_url}
-                onChange={(e) => setTipoFormData({ ...tipoFormData, imagem_ilustrativa_url: e.target.value })}
-                placeholder="Cole a URL da imagem (https://...)"
-              />
-              <div className="flex items-center gap-3 pt-1">
-                <Label
-                  htmlFor="tipo-image-file"
-                  className="cursor-pointer bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs px-3 py-2 rounded-lg font-medium transition-colors inline-flex items-center gap-1.5"
-                >
-                  <ImageIcon className="w-3.5 h-3.5" /> Escolher arquivo
-                </Label>
-                <input
-                  id="tipo-image-file"
-                  type="file"
-                  accept="image/*"
-                  className="hidden"
-                  onChange={(e) => {
-                    const file = e.target.files?.[0];
-                    if (file) {
-                      const reader = new FileReader();
-                      reader.onloadend = () => {
-                        setTipoFormData((prev) => ({ ...prev, imagem_ilustrativa_url: reader.result as string }));
-                      };
-                      reader.readAsDataURL(file);
-                    }
-                  }}
-                />
-                {tipoFormData.imagem_ilustrativa_url && (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    className="h-7 text-xs text-red-600 hover:text-red-700 px-2"
-                    onClick={() => setTipoFormData((prev) => ({ ...prev, imagem_ilustrativa_url: '' }))}
-                  >
-                    Remover Imagem
-                  </Button>
-                )}
+          {detailEquip && (
+            <div className="space-y-3 text-sm">
+              <div className="flex justify-between">
+                <span className="text-slate-500">Tipo:</span>
+                <span className="font-semibold">{detailEquip.tipo?.nome || '—'}</span>
               </div>
-
-              {tipoFormData.imagem_ilustrativa_url && (
-                <div className="mt-2 relative w-full h-32 bg-slate-100 rounded-xl overflow-hidden border border-slate-200">
-                  <img
-                    src={tipoFormData.imagem_ilustrativa_url}
-                    alt="Pré-visualização"
-                    className="w-full h-full object-contain"
-                  />
+              <div className="flex justify-between items-center">
+                <span className="text-slate-500">Status:</span>
+                <StatusBadge status={detailEquip.status} />
+              </div>
+              <div className="flex justify-between">
+                <span className="text-slate-500">Conservação:</span>
+                <span className="font-medium">{detailEquip.estado_conservacao || 'Bom'}</span>
+              </div>
+              {getAtributosEquipamento(detailEquip.atributos_especificos).localizacao && (
+                <div className="flex justify-between">
+                  <span className="text-slate-500">Localização:</span>
+                  <span>{String(getAtributosEquipamento(detailEquip.atributos_especificos).localizacao)}</span>
                 </div>
               )}
+              {getAtributosEquipamento(detailEquip.atributos_especificos).observacoes && (
+                <div className="bg-slate-50 p-3 rounded-lg border border-slate-200">
+                  <p className="text-xs text-slate-500 mb-1">Observações</p>
+                  <p>{String(getAtributosEquipamento(detailEquip.atributos_especificos).observacoes)}</p>
+                </div>
+              )}
+            </div>
+          )}
+          <DialogFooter>
+            <Button onClick={() => setDetailEquip(null)}>Fechar</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Modal Criar/Editar Tipo */}
+      <Dialog open={tipoModalOpen} onOpenChange={setTipoModalOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>{editingTipo ? 'Editar Tipo de Equipamento' : 'Novo Tipo de Equipamento'}</DialogTitle>
+            <DialogDescription>
+              Defina o nome, imagem ilustrativa e limite de renovações (2 padrão; 5 para cama hospitalar).
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3 py-2">
+            <div>
+              <Label>Nome *</Label>
+              <Input
+                value={tipoForm.nome}
+                onChange={(e) => setTipoForm({ ...tipoForm, nome: e.target.value })}
+                placeholder="Ex: Cadeira de Rodas, Muleta, Cama Hospitalar"
+              />
+            </div>
+            <div>
+              <Label>Descrição</Label>
+              <Textarea
+                value={tipoForm.descricao}
+                onChange={(e) => setTipoForm({ ...tipoForm, descricao: e.target.value })}
+                rows={2}
+              />
+            </div>
+            <div>
+              <Label>URL da Imagem Ilustrativa</Label>
+              <Input
+                value={tipoForm.imagem_ilustrativa_url}
+                onChange={(e) => setTipoForm({ ...tipoForm, imagem_ilustrativa_url: e.target.value })}
+                placeholder="https://..."
+              />
             </div>
             <div>
               <Label>Limite de Renovações</Label>
               <Input
                 type="number"
-                min="0"
-                value={tipoFormData.limite_renovacoes}
-                onChange={(e) => setTipoFormData({ ...tipoFormData, limite_renovacoes: Number(e.target.value) })}
-                className="mt-1"
+                min={1}
+                max={12}
+                value={tipoForm.limite_renovacoes}
+                onChange={(e) => setTipoForm({ ...tipoForm, limite_renovacoes: Number(e.target.value) })}
               />
             </div>
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setTipoModalOpen(false)}>Cancelar</Button>
+            <Button variant="outline" onClick={() => setTipoModalOpen(false)}>
+              Cancelar
+            </Button>
             <Button
               onClick={handleSaveTipo}
-              disabled={createTipoMut.isPending || updateTipoMut.isPending || !tipoFormData.nome.trim()}
-              className="bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold"
+              disabled={createTipoMut.isPending || updateTipoMut.isPending}
+              className="bg-blue-600 hover:bg-blue-700 text-white"
             >
               {(createTipoMut.isPending || updateTipoMut.isPending) && (
                 <Loader2 className="w-4 h-4 mr-2 animate-spin" />
               )}
-              {isEditingTipo ? 'Salvar Alterações' : 'Criar Pasta'}
+              Salvar Tipo
             </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
 
-      {/* Modal Subtipo */}
-      <Dialog open={subtipoModalOpen} onOpenChange={setSubtipoModalOpen}>
-        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+      {/* Modal Gerenciar Características Dinâmicas (Decisão #3) */}
+      <Dialog open={caractModalOpen} onOpenChange={setCaractModalOpen}>
+        <DialogContent className="max-w-2xl max-h-[85vh] flex flex-col">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
-              <Tag className="w-5 h-5 text-blue-600" />
-              {selectedSubtipo ? 'Editar Subtipo de Equipamento' : 'Novo Subtipo de Equipamento'}
+              <Sparkles className="w-5 h-5 text-blue-600" />
+              Características Dinâmicas — {caractTargetTipo?.nome}
             </DialogTitle>
             <DialogDescription>
-              Cadastre um modelo/subtipo específico com imagem de referência, características dinâmicas e campos personalizados.
+              Cadastre perguntas (ex.: Tamanho, É reclinável?) e seus valores possíveis. No formulário de solicitação todas são opcionais e incluem &quot;Não sei&quot;.
             </DialogDescription>
           </DialogHeader>
-          <div className="space-y-5 py-4">
-            <div>
-              <Label>Nome do Subtipo *</Label>
-              <Input
-                value={subtipoFormData.nome}
-                onChange={(e) => setSubtipoFormData({ ...subtipoFormData, nome: e.target.value })}
-                placeholder="Ex: Cadeira Higiênica, Muleta Axilar, Andador com Rodas"
-                className="mt-1"
-              />
-            </div>
 
-            <div>
-              <Label>Descrição</Label>
-              <Textarea
-                value={subtipoFormData.descricao}
-                onChange={(e) => setSubtipoFormData({ ...subtipoFormData, descricao: e.target.value })}
-                placeholder="Descrição geral ou especificações deste subtipo..."
-                rows={2}
-                className="mt-1"
-              />
-            </div>
-
-            {/* Imagem de Referência */}
-            <div className="space-y-2">
-              <Label className="flex items-center gap-1.5">
-                <ImageIcon className="w-4 h-4 text-blue-600" /> Imagem de Referência (URL ou Arquivo)
-              </Label>
-              <Input
-                value={subtipoFormData.imagem_url}
-                onChange={(e) => setSubtipoFormData({ ...subtipoFormData, imagem_url: e.target.value })}
-                placeholder="Cole a URL da imagem de referência (https://...)"
-              />
-              <div className="flex items-center gap-3 pt-1">
-                <Label
-                  htmlFor="subtipo-image-file"
-                  className="cursor-pointer bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs px-3 py-2 rounded-lg font-medium transition-colors inline-flex items-center gap-1.5"
-                >
-                  <ImageIcon className="w-3.5 h-3.5" /> Escolher arquivo do computador
-                </Label>
-                <input
-                  id="subtipo-image-file"
-                  type="file"
-                  accept="image/*"
-                  className="hidden"
-                  onChange={(e) => {
-                    const file = e.target.files?.[0];
-                    if (file) {
-                      const reader = new FileReader();
-                      reader.onloadend = () => {
-                        setSubtipoFormData((prev) => ({ ...prev, imagem_url: reader.result as string }));
-                      };
-                      reader.readAsDataURL(file);
-                    }
-                  }}
-                />
-                {subtipoFormData.imagem_url && (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    className="h-7 text-xs text-red-600 hover:text-red-700 px-2"
-                    onClick={() => setSubtipoFormData((prev) => ({ ...prev, imagem_url: '' }))}
-                  >
-                    Remover Imagem
-                  </Button>
-                )}
+          <div className="flex-1 overflow-y-auto space-y-4 py-2 pr-1">
+            {draftCaracteristicas.length === 0 ? (
+              <div className="text-center p-6 bg-slate-50 border border-dashed border-slate-200 rounded-xl text-sm text-slate-500">
+                <AlertTriangle className="w-6 h-6 mx-auto text-slate-400 mb-2" />
+                Nenhuma característica adicionada ainda. Clique no botão abaixo para começar.
               </div>
-
-              {subtipoFormData.imagem_url && (
-                <div className="mt-2 relative w-full h-32 bg-slate-100 rounded-xl overflow-hidden border border-slate-200">
-                  <img
-                    src={subtipoFormData.imagem_url}
-                    alt="Pré-visualização"
-                    className="w-full h-full object-contain"
-                  />
-                </div>
-              )}
-            </div>
-
-            {/* Características e Especificações Dinâmicas (Key-Value) */}
-            <div className="border border-amber-200 bg-amber-50/40 p-4 rounded-2xl space-y-3">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                <div>
-                  <h5 className="text-xs font-bold uppercase tracking-wider text-slate-900 flex items-center gap-1.5">
-                    <Sparkles className="w-3.5 h-3.5 text-amber-600" />
-                    Características
-                  </h5>
-                  <p className="text-[11px] text-slate-500">
-                    Defina propriedades específicas deste subtipo (ex: Peso: 60kg, Dobrável: Sim).
-                  </p>
-                </div>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  onClick={handleAddSubtipoCaracteristica}
-                  className="bg-white hover:bg-slate-100 text-slate-700 text-xs gap-1.5 rounded-xl border-slate-300 shrink-0 shadow-xs"
+            ) : (
+              draftCaracteristicas.map((item, idx) => (
+                <div
+                  key={item.tempKey}
+                  className="p-4 rounded-xl border border-slate-200 bg-slate-50/70 space-y-3"
                 >
-                  <Plus className="w-3.5 h-3.5 text-amber-600" /> Adicionar Característica
-                </Button>
-              </div>
-
-              {subtipoFormData.caracteristicas.length === 0 ? (
-                <div className="p-4 bg-white/80 rounded-xl border border-dashed border-amber-200 text-center text-xs text-slate-400">
-                  Nenhuma característica cadastrada. Clique em <strong className="text-slate-700">"+ Adicionar Característica"</strong> para definir atributos do modelo.
-                </div>
-              ) : (
-                <div className="space-y-2.5 max-h-56 overflow-y-auto pr-1">
-                  {subtipoFormData.caracteristicas.map((item, idx) => (
-                    <div
-                      key={item.id || idx}
-                      className="bg-white p-3 rounded-xl border border-slate-200 shadow-xs flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 transition-all hover:border-amber-300"
+                  <div className="flex items-center gap-2">
+                    <Input
+                      value={item.nome}
+                      onChange={(e) =>
+                        setDraftCaracteristicas((prev) =>
+                          prev.map((c) =>
+                            c.tempKey === item.tempKey ? { ...c, nome: e.target.value } : c
+                          )
+                        )
+                      }
+                      placeholder={`Característica #${idx + 1} (ex.: Tamanho, Reclinável?)`}
+                      className="bg-white font-medium"
+                    />
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      className="text-red-500 hover:bg-red-50 shrink-0"
+                      onClick={() =>
+                        setDraftCaracteristicas((prev) => prev.filter((c) => c.tempKey !== item.tempKey))
+                      }
                     >
-                      <div className="flex-1">
-                        <Label className="text-[10px] font-semibold text-slate-500 mb-1 block">
-                          Nome da Característica
-                        </Label>
-                        <Input
-                          value={item.chave}
-                          onChange={(e) => handleUpdateSubtipoCaracteristica(item.id, 'chave', e.target.value)}
-                          placeholder="Ex: Peso, Dobrável, Material"
-                          className="h-8 text-xs bg-white"
-                        />
-                      </div>
+                      <Trash2 className="w-4 h-4" />
+                    </Button>
+                  </div>
 
-                      <div className="flex-1">
-                        <Label className="text-[10px] font-semibold text-slate-500 mb-1 block">
-                          Valor
-                        </Label>
-                        <Input
-                          value={item.valor}
-                          onChange={(e) => handleUpdateSubtipoCaracteristica(item.id, 'valor', e.target.value)}
-                          placeholder="Ex: 60kg, Sim, Alumínio"
-                          className="h-8 text-xs bg-white"
-                        />
-                      </div>
-
-                      <div className="flex items-center justify-end pt-1 sm:pt-4 shrink-0">
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon"
-                          onClick={() => handleRemoveSubtipoCaracteristica(item.id)}
-                          className="h-8 w-8 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg"
-                          title="Remover esta característica"
+                  <div className="space-y-2">
+                    <Label className="text-xs text-slate-600">Valores possíveis</Label>
+                    <div className="flex flex-wrap gap-1.5">
+                      {item.valores.map((val) => (
+                        <Badge
+                          key={val}
+                          variant="secondary"
+                          className="bg-white border border-slate-300 text-slate-800 gap-1 pr-1"
                         >
-                          <Trash2 className="w-4 h-4" />
-                        </Button>
-                      </div>
+                          {val}
+                          <button
+                            type="button"
+                            onClick={() => removeValorFromDraft(item.tempKey, val)}
+                            className="text-slate-400 hover:text-red-600 rounded-full p-0.5"
+                          >
+                            <X className="w-3 h-3" />
+                          </button>
+                        </Badge>
+                      ))}
                     </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setSubtipoModalOpen(false)}>Cancelar</Button>
-            <Button
-              onClick={handleSaveSubtipo}
-              disabled={addSubtipoMut.isPending || updateSubtipoMut.isPending || !subtipoFormData.nome.trim()}
-              className="bg-blue-600 hover:bg-blue-700 text-white font-bold"
-            >
-              {(addSubtipoMut.isPending || updateSubtipoMut.isPending) && (
-                <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-              )}
-              {selectedSubtipo ? 'Salvar Subtipo' : 'Criar Subtipo'}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      {/* Detalhes */}
-      <Dialog open={detailModalOpen} onOpenChange={setDetailModalOpen}>
-        <DialogContent className="max-w-lg">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              {selected?.codigo_patrimonio}
-              {selected && <StatusBadge status={selected.status} />}
-            </DialogTitle>
-          </DialogHeader>
-          {selected && (
-            <div className="space-y-4 py-4">
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <p className="text-sm text-slate-500">Tipo (Pasta)</p>
-                  <p className="font-medium">{tipoOf(selected)}</p>
-                </div>
-                {getAtributosEquipamento(selected.atributos_especificos).subtipo_nome && (
-                  <div>
-                    <p className="text-sm text-slate-500">Subtipo</p>
-                    <Badge className="bg-indigo-50 text-indigo-700 border border-indigo-200">
-                      {String(getAtributosEquipamento(selected.atributos_especificos).subtipo_nome)}
-                    </Badge>
-                  </div>
-                )}
-                <div>
-                  <p className="text-sm text-slate-500">Estado</p>
-                  <Badge className="bg-blue-100 text-blue-700">
-                    {String(getAtributosEquipamento(selected.atributos_especificos).estado_conservacao || 'bom')}
-                  </Badge>
-                </div>
-                <div>
-                  <p className="text-sm text-slate-500">Localização</p>
-                  <p className="font-medium">{String(getAtributosEquipamento(selected.atributos_especificos).localizacao || '-')}</p>
-                </div>
-                <div>
-                  <p className="text-sm text-slate-500">Cadastrado em</p>
-                  <p className="font-medium">
-                    {moment(selected.created_at).format('DD/MM/YYYY')}
-                  </p>
-                </div>
-
-                {/* Exibição dos Valores de Categorias Preenchidos */}
-                {(() => {
-                  const attrs = getAtributosEquipamento(selected.atributos_especificos);
-                  const vals = attrs.valores_categorias as Record<string, any>;
-                  if (!vals || Object.keys(vals).length === 0) return null;
-
-                  // Encontrar o subtipo para obter os nomes das categorias
-                  const tipoObj = tipos.find((t) => t.id === selected.tipo_id);
-                  const subtipos = tipoObj ? getSubtiposTipo(tipoObj.schema_especificacoes) : [];
-                  const subObj = subtipos.find((s) => s.id === attrs.subtipo_id || s.nome === attrs.subtipo_nome);
-                  const cats = subObj?.categorias || [];
-
-                  return (
-                    <div className="col-span-2 pt-2 border-t">
-                      <p className="text-sm text-slate-500 mb-2 font-medium">Especificações Preenchidas</p>
-                      <div className="grid grid-cols-2 gap-2">
-                        {Object.entries(vals).map(([catId, val]) => {
-                          const catObj = cats.find((c) => c.id === catId);
-                          const labelName = catObj ? catObj.nome : 'Especificação';
-                          const displayVal =
-                            typeof val === 'boolean'
-                              ? val
-                                ? 'Sim'
-                                : 'Não'
-                              : String(val !== undefined && val !== '' ? val : '-');
-                          return (
-                            <div key={catId} className="bg-slate-50 p-2 rounded border text-xs">
-                              <span className="text-slate-500 block">{labelName}</span>
-                              <span className="font-bold text-slate-900">{displayVal}</span>
-                            </div>
-                          );
-                        })}
-                      </div>
+                    <div className="flex gap-2">
+                      <Input
+                        value={item.novoValor}
+                        onChange={(e) =>
+                          setDraftCaracteristicas((prev) =>
+                            prev.map((c) =>
+                              c.tempKey === item.tempKey ? { ...c, novoValor: e.target.value } : c
+                            )
+                          )
+                        }
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            addValorToDraft(item.tempKey);
+                          }
+                        }}
+                        placeholder="Digite um valor (ex.: P, M, G, Sim, Não) e pressione Enter"
+                        className="bg-white h-8 text-xs"
+                      />
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        className="h-8 text-xs shrink-0"
+                        onClick={() => addValorToDraft(item.tempKey)}
+                      >
+                        Adicionar
+                      </Button>
                     </div>
-                  );
-                })()}
-
-                {getAtributosEquipamento(selected.atributos_especificos).observacoes && (
-                  <div className="col-span-2">
-                    <p className="text-sm text-slate-500">Observações</p>
-                    <p className="font-medium">{String(getAtributosEquipamento(selected.atributos_especificos).observacoes)}</p>
                   </div>
-                )}
-              </div>
-            </div>
-          )}
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setDetailModalOpen(false)}>Fechar</Button>
-            <Button
-              onClick={() => {
-                if (!selected) return;
-                setDetailModalOpen(false);
-                openEditModal(selected);
-              }}
-            >
-              <Edit className="w-4 h-4 mr-2" /> Editar
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      {/* Modal de Confirmação de Exclusão */}
-      <Dialog
-        open={deleteConfirmState.open}
-        onOpenChange={(open: boolean) => !open && setDeleteConfirmState({ open: false, type: null })}
-      >
-        <DialogContent className="max-w-md">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2.5 text-slate-900">
-              {deleteConfirmState.blocked ? (
-                <div className="w-9 h-9 rounded-full bg-red-100 flex items-center justify-center text-red-600 shrink-0">
-                  <AlertTriangle className="w-5 h-5" />
                 </div>
-              ) : (
-                <div className="w-9 h-9 rounded-full bg-amber-100 flex items-center justify-center text-amber-600 shrink-0">
-                  <AlertTriangle className="w-5 h-5" />
-                </div>
-              )}
-              {deleteConfirmState.blocked
-                ? 'Não é possível excluir'
-                : `Confirmar exclusão de ${
-                    deleteConfirmState.type === 'tipo'
-                      ? 'tipo de equipamento'
-                      : deleteConfirmState.type === 'subtipo'
-                      ? 'subtipo'
-                      : 'equipamento'
-                  }`}
-            </DialogTitle>
-          </DialogHeader>
-
-          <div className="py-3 space-y-3 text-slate-600 text-sm">
-            {deleteConfirmState.blocked ? (
-              <div className="p-4 bg-red-50 border border-red-200 rounded-xl space-y-2">
-                <p className="font-semibold text-red-900 text-sm leading-relaxed">
-                  {deleteConfirmState.blockReason}
-                </p>
-                <p className="text-xs text-red-700">
-                  Por razões de integridade dos dados, tipos que possuem equipamentos cadastrados não podem ser removidos.
-                </p>
-              </div>
-            ) : (
-              <div className="space-y-3">
-                <p className="leading-relaxed text-slate-700">
-                  {deleteConfirmState.type === 'tipo' && (
-                    <>
-                      Você tem certeza que deseja excluir o tipo de equipamento{' '}
-                      <strong className="text-slate-900 font-bold">"{deleteConfirmState.targetTipo?.nome}"</strong>?
-                      Esta ação não poderá ser desfeita e removerá todas as configurações deste tipo.
-                    </>
-                  )}
-                  {deleteConfirmState.type === 'subtipo' && (
-                    <>
-                      Você tem certeza que deseja excluir o subtipo{' '}
-                      <strong className="text-slate-900 font-bold">"{deleteConfirmState.targetSubtipo?.nome}"</strong>?
-                    </>
-                  )}
-                  {deleteConfirmState.type === 'equipamento' && (
-                    <>
-                      Você tem certeza que deseja excluir o equipamento de patrimônio{' '}
-                      <strong className="text-slate-900 font-bold">"{deleteConfirmState.targetEquipamento?.codigo_patrimonio}"</strong>?
-                    </>
-                  )}
-                </p>
-
-                {deleteConfirmState.type === 'subtipo' &&
-                deleteConfirmState.itemCount &&
-                deleteConfirmState.itemCount > 0 ? (
-                  <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-900 space-y-1">
-                    <p className="font-bold flex items-center gap-1.5 text-amber-800">
-                      <AlertTriangle className="w-3.5 h-3.5" /> Atenção aos equipamentos cadastrados:
-                    </p>
-                    <p>
-                      Existem <strong className="font-extrabold">{deleteConfirmState.itemCount}</strong> equipamento(s) cadastrado(s) com este subtipo. Eles permanecerão no estoque, porém sem este subtipo atribuído.
-                    </p>
-                  </div>
-                ) : null}
-              </div>
+              ))
             )}
+
+            <Button
+              type="button"
+              variant="outline"
+              onClick={addDraftCaracteristica}
+              className="w-full border-dashed border-blue-300 text-blue-700 hover:bg-blue-50 gap-1.5"
+            >
+              <Plus className="w-4 h-4" /> Adicionar Característica
+            </Button>
           </div>
 
-          <DialogFooter className="gap-2 sm:gap-0 mt-2">
-            {deleteConfirmState.blocked ? (
-              <Button
-                onClick={() => setDeleteConfirmState({ open: false, type: null })}
-                className="w-full bg-slate-800 hover:bg-slate-900 text-white font-bold rounded-xl"
-              >
-                Entendido
-              </Button>
-            ) : (
-              <div className="flex items-center justify-end gap-2 w-full">
-                <Button
-                  variant="outline"
-                  onClick={() => setDeleteConfirmState({ open: false, type: null })}
-                  className="rounded-xl font-medium"
-                >
-                  Cancelar
-                </Button>
-                <Button
-                  variant="destructive"
-                  onClick={handleExecuteDelete}
-                  disabled={
-                    deleteTipoMut.isPending ||
-                    deleteSubtipoMut.isPending ||
-                    deleteMut.isPending
-                  }
-                  className="bg-red-600 hover:bg-red-700 text-white font-bold rounded-xl gap-2 shadow-xs"
-                >
-                  {(deleteTipoMut.isPending || deleteSubtipoMut.isPending || deleteMut.isPending) && (
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                  )}
-                  <Trash2 className="w-4 h-4" />
-                  Sim, Confirmar Exclusão
-                </Button>
-              </div>
-            )}
+          <DialogFooter className="pt-2 border-t border-slate-100">
+            <Button variant="outline" onClick={() => setCaractModalOpen(false)}>
+              Cancelar
+            </Button>
+            <Button
+              onClick={handleSaveCaracteristicas}
+              disabled={saveCaracteristicasMut.isPending}
+              className="bg-blue-600 hover:bg-blue-700 text-white"
+            >
+              {saveCaracteristicasMut.isPending && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
+              Salvar Características
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

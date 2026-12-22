@@ -48,6 +48,7 @@ import {
 import { useBeneficiariosQuery, useCreateBeneficiario } from '@/hooks/useBeneficiarios';
 import { useCaracteristicasByTipoQuery } from '@/hooks/useEquipamentos';
 import { useAuditLogsQuery, useRejectionLogsQuery } from '@/hooks/useAuditLogs';
+import { createAuditLog } from '@/lib/audit';
 import { useConfiguracoesSistema } from '@/hooks/useConfiguracoesSistema';
 import { useImagensRetiradaQuery, useUploadImagemRetirada, useDeleteImagemRetirada } from '@/hooks/useImagensRetirada';
 import {
@@ -390,8 +391,81 @@ function DadosSolicitacaoTab({
         ? moment(solicitacao.created_at).format('DD/MM/YYYY [às] HH:mm')
         : null;
 
+  const [alertasTriagem, setAlertasTriagem] = useState<{ enderecoDuplicado: string[]; carenciaUltimaDevolucao: string | null }>({
+    enderecoDuplicado: [],
+    carenciaUltimaDevolucao: null,
+  });
+
+  useEffect(() => {
+    let active = true;
+    async function checkAlertas() {
+      const cepNorm = (solicitacao.solicitante?.cep || '').replace(/\D/g, '');
+      const numNorm = (solicitacao.solicitante?.numero || '').trim().toLowerCase();
+      let dupNames: string[] = [];
+      let ultimaDev: string | null = null;
+
+      if (cepNorm.length === 8 && numNorm) {
+        const { data: sameAddr } = await supabase
+          .from('usuarios')
+          .select('id, nome_completo, cep, numero')
+          .neq('id', solicitacao.solicitante_id)
+          .eq('numero', solicitacao.solicitante?.numero || '');
+        dupNames = (sameAddr || [])
+          .filter((u: any) => (u.cep || '').replace(/\D/g, '') === cepNorm)
+          .map((u: any) => u.nome_completo);
+      }
+
+      if (solicitacao.beneficiario_id) {
+        const sessentaDiasAtras = moment().subtract(2, 'months').toISOString();
+        const { data: prevSols } = await supabase
+          .from('solicitacoes')
+          .select('id')
+          .eq('beneficiario_id', solicitacao.beneficiario_id)
+          .neq('id', solicitacao.id);
+        const prevIds = (prevSols || []).map((x: any) => x.id);
+        if (prevIds.length > 0) {
+          const { data: recentDevs } = await supabase
+            .from('emprestimos')
+            .select('data_devolucao_realizada')
+            .in('solicitacao_id', prevIds)
+            .not('data_devolucao_realizada', 'is', null)
+            .gte('data_devolucao_realizada', sessentaDiasAtras)
+            .order('data_devolucao_realizada', { ascending: false })
+            .limit(1);
+          if (recentDevs && recentDevs.length > 0 && recentDevs[0].data_devolucao_realizada) {
+            ultimaDev = recentDevs[0].data_devolucao_realizada;
+          }
+        }
+      }
+
+      if (active) {
+        setAlertasTriagem({ enderecoDuplicado: dupNames, carenciaUltimaDevolucao: ultimaDev });
+      }
+    }
+    void checkAlertas();
+    return () => { active = false; };
+  }, [solicitacao.id, solicitacao.solicitante_id, solicitacao.beneficiario_id, solicitacao.solicitante?.cep, solicitacao.solicitante?.numero]);
+
   return (
     <div className="grid grid-cols-2 gap-4">
+      {(alertasTriagem.enderecoDuplicado.length > 0 || alertasTriagem.carenciaUltimaDevolucao) && (
+        <div className="col-span-2 p-3 bg-amber-50 border border-amber-200 rounded-xl space-y-1.5 text-amber-900">
+          <p className="text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 text-amber-800">
+            <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" /> Alertas Manuais de Triagem (Decisão #5 — Sem Bloqueio Automático)
+          </p>
+          {alertasTriagem.enderecoDuplicado.length > 0 && (
+            <p className="text-xs">
+              <strong>Possível duplicidade de endereço:</strong> outro(s) solicitante(s) no mesmo CEP e número ({alertasTriagem.enderecoDuplicado.join(', ')}).
+            </p>
+          )}
+          {alertasTriagem.carenciaUltimaDevolucao && (
+            <p className="text-xs">
+              <strong>Carência de 2 meses:</strong> este beneficiário teve devolução registrada em{' '}
+              <strong>{moment(alertasTriagem.carenciaUltimaDevolucao).format('DD/MM/YYYY')}</strong> (menos de 2 meses).
+            </p>
+          )}
+        </div>
+      )}
       <div>
         <p className="text-sm text-slate-500">Solicitante</p>
         <p className="font-medium">{solicitanteName(solicitacao)}</p>
@@ -1111,6 +1185,10 @@ export default function Solicitacoes() {
   );
 
   const openNewModal = () => {
+    if (isBackOffice) {
+      toast({ variant: 'destructive', title: 'Ação não permitida', description: 'A criação de solicitações é exclusiva para contas de Solicitante (Decisão #2).' });
+      return;
+    }
     setFormData({ beneficiario_id: '', tipo_equipamento_id: '', motivo_solicitacao: '', como_conheceu: '', tempo_estimado_meses: '', aceitou_termos: false });
     setCaracteristicasRespostas({});
     setNovoBeneficiario({ nome_completo: '', cpf: '', data_nascimento: '', altura_cm: '', peso_kg: '', tamanho_calcado: '' });
@@ -1122,18 +1200,12 @@ export default function Solicitacoes() {
   };
 
   const handleCreate = async () => {
-    if (!formData.tipo_equipamento_id || !formData.beneficiario_id) return;
-    if (caracteristicas.length > 0) {
-      const faltando = caracteristicas.find((c) => !caracteristicasRespostas[c.nome]);
-      if (faltando) {
-        toast({
-          variant: 'destructive',
-          title: 'Especificação obrigatória',
-          description: `Por favor, selecione uma opção para "${faltando.nome}".`,
-        });
-        return;
-      }
+    if (isBackOffice) {
+      toast({ variant: 'destructive', title: 'Ação não permitida', description: 'Contas de backoffice não podem criar solicitações.' });
+      return;
     }
+    if (!formData.tipo_equipamento_id || !formData.beneficiario_id) return;
+    // Decisão #7: Características dinâmicas são opcionais e incluem 'Não sei'.
     if (!formData.aceitou_termos) {
       toast({ variant: 'destructive', title: 'Aceite os termos de empréstimo para continuar.' });
       return;
@@ -1416,8 +1488,8 @@ export default function Solicitacoes() {
                 setSelected(s);
                 const eq = s.equipamento_reservado_id ? equipamentos.find(e => e.id === s.equipamento_reservado_id) : undefined;
                 setRetiradaEquipamentoId(s.equipamento_reservado_id || '');
-                setRetiradaValorNominal(eq?.valor_nominal ? String(eq.valor_nominal) : '');
-                setRetiradaAtributos(eq?.atributos ? (eq.atributos as Record<string, any>) : {});
+                setRetiradaValorNominal('');
+                setRetiradaAtributos(eq?.atributos_especificos ? (eq.atributos_especificos as Record<string, any>) : {});
                 setRetiradaResponsavel(user?.full_name || '');
                 setRetiradaNomeRetirador(s.solicitante?.nome_completo || s.beneficiario?.nome_completo || '');
                 setRetiradaCpfRetirador(s.solicitante?.cpf || s.beneficiario?.cpf || '');
@@ -1480,11 +1552,7 @@ export default function Solicitacoes() {
                 <DropdownMenuItem onClick={() => { 
                   setSelected(s); 
                   const eq = s.equipamento_reservado_id ? equipamentos.find(e => e.id === s.equipamento_reservado_id) : undefined;
-                  if (eq && eq.valor_nominal) {
-                    setBoletoValor(String(eq.valor_nominal));
-                  } else {
-                    setBoletoValor('');
-                  }
+                  setBoletoValor('');
                   setBoletoModalOpen(true); 
                 }}>
                   <FileText className="w-4 h-4 mr-2" /> Registrar Boleto / Multa
@@ -1556,9 +1624,11 @@ export default function Solicitacoes() {
               className="pl-9 text-sm w-full"
             />
           </div>
-          <Button onClick={openNewModal} className="gap-2 bg-blue-600 hover:bg-blue-700 whitespace-nowrap">
-            <Plus className="w-4 h-4" /> Nova Solicitação
-          </Button>
+          {!isBackOffice && (
+            <Button onClick={openNewModal} className="gap-2 bg-blue-600 hover:bg-blue-700 whitespace-nowrap">
+              <Plus className="w-4 h-4" /> Nova Solicitação
+            </Button>
+          )}
         </div>
 
         {/* Inferior: Filtros */}
@@ -1860,13 +1930,14 @@ export default function Solicitacoes() {
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
                       {caracteristicas.map((caract) => {
-                        const valores = (caract.valores_caracteristica || []).map((v) => v.valor);
+                        const rawValores = (caract.valores_caracteristica || []).map((v) => v.valor);
+                        const valores = rawValores.includes('Não sei') ? rawValores : [...rawValores, 'Não sei'];
                         const currentVal = caracteristicasRespostas[caract.nome] || '';
 
                         return (
                           <div key={caract.id} className="space-y-1.5 bg-white p-3 rounded-lg border border-slate-200/80 shadow-2xs">
                             <Label className="text-xs font-semibold text-slate-800 flex items-center justify-between">
-                              <span>{caract.nome} *</span>
+                              <span>{caract.nome} <span className="text-[10px] font-normal text-slate-400">(opcional)</span></span>
                               {currentVal && (
                                 <span className="text-[10px] text-emerald-600 font-bold bg-emerald-50 px-1.5 py-0.5 rounded">
                                   {currentVal}
@@ -1959,7 +2030,7 @@ export default function Solicitacoes() {
             </div>
             
             <div>
-              <Label>Tempo previsto de empréstimo (dias)</Label>
+              <Label>Tempo previsto de empréstimo *</Label>
               <Select
                 value={formData.tempo_estimado_meses}
                 onValueChange={(v) => setFormData({ ...formData, tempo_estimado_meses: v })}
@@ -1968,11 +2039,10 @@ export default function Solicitacoes() {
                   <SelectValue placeholder="Selecione o prazo previsto" />
                 </SelectTrigger>
                 <SelectContent>
-                  {((configSistema?.valor as any)?.opcoes_tempo_emprestimo || []).map((opcao: number) => (
-                    <SelectItem key={opcao} value={String(opcao)}>
-                      {opcao} dias
-                    </SelectItem>
-                  ))}
+                  <SelectItem value="7">1 semana</SelectItem>
+                  <SelectItem value="15">2 semanas</SelectItem>
+                  <SelectItem value="30">1 mês</SelectItem>
+                  <SelectItem value="60">2 meses</SelectItem>
                 </SelectContent>
               </Select>
             </div>
@@ -2182,8 +2252,8 @@ export default function Solicitacoes() {
                           solicitanteId={selected.solicitante.id}
                           solicitacaoId={selected.id}
                           isBackOffice={isBackOffice}
-                          documentoIdentidadeUrl={selected.solicitante.url_documento_foto || selected.solicitante.documento_identidade_url}
-                          comprovanteResidenciaUrl={selected.solicitante.url_comprovante_residencia || selected.solicitante.comprovante_residencia_url}
+                          documentoIdentidadeUrl={selected.solicitante.documento_identidade_url}
+                          comprovanteResidenciaUrl={selected.solicitante.comprovante_residencia_url}
                           documentosAprovados={selected.solicitante.documentos_aprovados}
                           motivoRejeicaoDocumentos={selected.solicitante.motivo_rejeicao_documentos}
                           onUpdateStatus={() => {
@@ -2548,8 +2618,8 @@ export default function Solicitacoes() {
                       onValueChange={(val) => {
                         setRetiradaEquipamentoId(val);
                         const eq = equipamentos.find(e => e.id === val);
-                        setRetiradaValorNominal(eq?.valor_nominal ? String(eq.valor_nominal) : '');
-                        setRetiradaAtributos(eq?.atributos ? (eq.atributos as Record<string, any>) : {});
+                        setRetiradaValorNominal('');
+                        setRetiradaAtributos(eq?.atributos_especificos ? (eq.atributos_especificos as Record<string, any>) : {});
                       }}
                     >
                       <SelectTrigger className="mt-1">
@@ -2581,11 +2651,12 @@ export default function Solicitacoes() {
                 )}
 
                 <div>
-                  <Label className="text-xs">Data da Retirada</Label>
+                  <Label className="text-xs">Data da Retirada *</Label>
                   <Input
-                    disabled
-                    value={retiradaDataRealizada ? `Hoje (${moment(retiradaDataRealizada).format('DD/MM/YYYY')})` : `Hoje (${moment().format('DD/MM/YYYY')})`}
-                    className="mt-1 bg-slate-100 cursor-not-allowed font-medium text-slate-700"
+                    type="date"
+                    value={retiradaDataRealizada}
+                    onChange={(e) => setRetiradaDataRealizada(e.target.value)}
+                    className="mt-1 bg-white font-medium text-slate-800"
                   />
                 </div>
               </div>
@@ -3030,15 +3101,17 @@ export default function Solicitacoes() {
                     });
                   }
                   
-                  // Inserir log e solicitar renovação (poderia ser uma table separada, mas usaremos log por simplicidade)
-                  await supabase.from('audit_logs').insert({
-                    solicitacao_id: selected.id,
-                    action_type: 'RENOVACAO_SOLICITADA',
+                  const auditRes = await createAuditLog({
+                    requestId: selected.id,
+                    actionType: 'RENOVACAO_SOLICITADA',
                     details: {
                       justificativa: renovacaoJustificativa,
                       fotos: urls,
-                    }
+                    },
                   });
+                  if (auditRes.error) {
+                    throw new Error(auditRes.error.message);
+                  }
                   
                   toast({ title: 'Renovação Solicitada', description: 'Seu pedido de renovação foi enviado e está em análise.' });
                   setRenovacaoModalOpen(false);
@@ -3234,83 +3307,13 @@ export default function Solicitacoes() {
             <DialogDescription>Preencha os dados do boleto para cobrança</DialogDescription>
           </DialogHeader>
           <div className="space-y-4 py-4">
-            <div className="bg-indigo-50/50 border border-indigo-100 rounded-lg p-3 space-y-2">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold text-indigo-800 flex items-center gap-1">
-                  <Sparkles className="w-3.5 h-3.5 animate-pulse text-indigo-600" /> Geração Automática
-                </span>
-              </div>
-              <p className="text-[11px] text-slate-600">
-                Gere o link de cobrança do Pix/Boleto integrado automaticamente a partir dos dados do solicitante.
+            <div className="bg-amber-50/70 border border-amber-200 rounded-lg p-3 space-y-1">
+              <span className="text-xs font-semibold text-amber-900 flex items-center gap-1.5">
+                <Info className="w-3.5 h-3.5 text-amber-600" /> Ressarcimento Manual (Decisão #8)
+              </span>
+              <p className="text-[11px] text-amber-800">
+                Gere o boleto ou cobrança PIX fora da plataforma (75% para aquisição acordada no prazo ou 100% em caso de não devolução/dano) e registre abaixo o link, valor e vencimento para acompanhamento e baixa manual.
               </p>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="w-full bg-white hover:bg-indigo-50 border-indigo-200 hover:border-indigo-300 text-indigo-700 hover:text-indigo-800 transition-all font-medium text-xs py-1 h-8"
-                disabled={generandoCobranca}
-                onClick={async () => {
-                  if (!selected) return;
-                  setGenerandoCobranca(true);
-                  try {
-                    // Consultar configuração centralizada do gateway
-                    const { data: configFin, error: configErr } = await supabase
-                      .from('configuracoes_financeiras')
-                      .select('gateway_provider, gateway_api_key, gateway_environment, gateway_default_value')
-                      .eq('id', 1)
-                      .single();
-
-                    if (configErr || !configFin || !configFin.gateway_api_key) {
-                      toast({
-                        variant: 'destructive',
-                        title: 'Configuração Incompleta',
-                        description: 'A conta central de pagamentos ainda não foi configurada pelo Gerente.',
-                      });
-                      setGenerandoCobranca(false);
-                      return;
-                    }
-
-                    const defaultVal = configFin.gateway_default_value?.toString() || '150';
-
-                    const res = await gerarCobrancaGateway({
-                      solicitacaoId: selected.id,
-                      nomeCliente: selected.solicitante?.nome_completo || 'Cliente',
-                      cpfCliente: selected.solicitante?.cpf || '',
-                      emailCliente: selected.solicitante?.email || '',
-                      valor: parseFloat(boletoValor) || parseFloat(defaultVal),
-                      prazoVencimento: boloPrazo ? new Date(boloPrazo) : new Date(Date.now() + 5 * 24 * 60 * 60 * 1000),
-                      provedor: (configFin.gateway_provider || 'simulado') as any,
-                      apiKey: configFin.gateway_api_key,
-                      ambiente: (configFin.gateway_environment || 'sandbox') as any,
-                    });
-                    if (res.apiSuccess) {
-                      setBoletoLink(res.linkBoleto);
-                      setBoletoValor(res.valorBoleto.toString());
-                      setBoloPrazo(res.prazoVencimento.toISOString().split('T')[0]);
-                      setBoletoTexto(
-                        `Olá, ${selected.solicitante?.nome_completo || 'Cliente'}. Geramos uma fatura de ressarcimento no valor de R$ ${res.valorBoleto.toFixed(2)} referente à sua solicitação #${selected.protocolo || selected.id.slice(0, 8)}. Pague via PIX ou Boleto clicando neste link: ${res.linkBoleto}`
-                      );
-                      toast({ title: 'Sucesso', description: `Cobrança gerada via gateway (${res.provedorUsed})!` });
-                    }
-                  } catch (err: any) {
-                    toast({ variant: 'destructive', title: 'Erro ao gerar cobrança', description: err.message });
-                  } finally {
-                    setGenerandoCobranca(false);
-                  }
-                }}
-              >
-                {generandoCobranca ? (
-                  <>
-                    <Loader2 className="w-3.5 h-3.5 mr-2 animate-spin text-indigo-700" />
-                    Gerando Cobrança...
-                  </>
-                ) : (
-                  <>
-                    <CreditCard className="w-3.5 h-3.5 mr-2" />
-                    Gerar Pix/Boleto via Gateway
-                  </>
-                )}
-              </Button>
             </div>
 
             <div>

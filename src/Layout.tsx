@@ -74,12 +74,11 @@ const navigation: NavItem[] = [
   { name: 'Dashboard', href: 'Dashboard', icon: LayoutDashboard, group: null, backOfficeOnly: true },
   { name: 'Triagem', href: 'triagem', icon: Inbox, group: 'Operacional', backOfficeOnly: true },
   { name: 'Atendimento', href: 'Atendimento', icon: Headphones, group: 'Operacional', backOfficeOnly: true },
-  { name: 'Pessoas', href: 'Pessoas', icon: Users, group: 'Operacional', backOfficeOnly: true },
+  { name: 'Pessoas', href: 'Pessoas', icon: Users, group: 'Operacional', backOfficeOnly: true, managerOnly: true },
   { name: 'Solicitações', href: 'Solicitacoes', icon: ClipboardList, group: 'Operacional' },
   { name: 'Fila', href: 'Fila', icon: ListOrdered, group: 'Operacional', backOfficeOnly: true },
   { name: 'Equipamentos', href: 'Equipamentos', icon: Package, group: 'Estoque', backOfficeOnly: true },
-  { name: 'Doações', href: 'Doacoes', icon: Heart, group: 'Estoque', backOfficeOnly: true },
-  { name: 'Manutenção', href: 'Manutencao', icon: Wrench, group: 'Estoque', backOfficeOnly: true },
+  { name: 'Doações', href: 'Doacoes', icon: Heart, group: 'Estoque', backOfficeOnly: true, managerOnly: true },
   { name: 'Notificações', href: 'Notificacoes', icon: Send, group: 'Comunicação' },
   { name: 'Relatórios', href: 'Relatorios', icon: BarChart3, group: 'Gestão', backOfficeOnly: true, managerOnly: true },
   { name: 'Painel Admin', href: 'AdminPanel', icon: Shield, group: 'Gestão', backOfficeOnly: true, gerenteOnly: true },
@@ -109,7 +108,7 @@ const getRoleLabel = (r: string | undefined | null) => {
 };
 
 export default function Layout({ children, currentPageName }: LayoutProps) {
-  const { user, profile, isLoadingAuth, logout, role, refreshProfile } = useAuth();
+  const { user, session, profile, isLoadingAuth, logout, role, refreshProfile } = useAuth();
   const { unreadCount, alteracoesList, marcarTodasLidas } = useNotificacoesComBadges();
   const { isCeo, selectedNucleusId, setIsNucleoModalOpen } = useCeoContext();
   const { data: nucleos = [] } = useNucleosQuery();
@@ -127,7 +126,7 @@ export default function Layout({ children, currentPageName }: LayoutProps) {
   const [avatarUrl, setAvatarUrl] = useState<string>(() => {
     if (typeof window !== 'undefined' && user?.id) {
       return (
-        user?.user_metadata?.avatar_url ||
+        session?.user?.user_metadata?.avatar_url ||
         localStorage.getItem(`user_avatar_${user.id}`) ||
         ''
       );
@@ -138,7 +137,7 @@ export default function Layout({ children, currentPageName }: LayoutProps) {
   useEffect(() => {
     if (user?.id) {
       const stored =
-        user?.user_metadata?.avatar_url ||
+        session?.user?.user_metadata?.avatar_url ||
         localStorage.getItem(`user_avatar_${user.id}`) ||
         '';
       if (stored) setAvatarUrl(stored);
@@ -150,7 +149,9 @@ export default function Layout({ children, currentPageName }: LayoutProps) {
     cpf: '',
     email: '',
     whatsapp: '',
-    endereco: '',
+    rua: '',
+    numero: '',
+    bairro: '',
     cidade: '',
     estado: '',
     cep: '',
@@ -162,7 +163,9 @@ export default function Layout({ children, currentPageName }: LayoutProps) {
       cpf: formatCPF(profile?.cpf || ''),
       email: profile?.email || user?.email || '',
       whatsapp: formatPhone(profile?.whatsapp || ''),
-      endereco: profile?.endereco || '',
+      rua: profile?.rua || '',
+      numero: profile?.numero || '',
+      bairro: profile?.bairro || '',
       cidade: profile?.cidade || '',
       estado: profile?.estado || '',
       cep: formatCEP(profile?.cep || ''),
@@ -241,7 +244,9 @@ export default function Layout({ children, currentPageName }: LayoutProps) {
         .update({
           nome_completo: editFormData.nome_completo.trim(),
           whatsapp: formatPhone(editFormData.whatsapp),
-          endereco: editFormData.endereco.trim() || null,
+          rua: editFormData.rua.trim() || null,
+          numero: editFormData.numero.trim() || null,
+          bairro: editFormData.bairro.trim() || null,
           cidade: editFormData.cidade.trim() || null,
           estado: editFormData.estado.trim() || null,
           cep: formatCEP(editFormData.cep),
@@ -696,7 +701,9 @@ export default function Layout({ children, currentPageName }: LayoutProps) {
                       cpf: formatCPF(profile?.cpf || ''),
                       email: profile?.email || user?.email || '',
                       whatsapp: formatPhone(profile?.whatsapp || ''),
-                      endereco: profile?.endereco || '',
+                      rua: profile?.rua || '',
+      numero: profile?.numero || '',
+      bairro: profile?.bairro || '',
                       cidade: profile?.cidade || '',
                       estado: profile?.estado || '',
                       cep: formatCEP(profile?.cep || ''),
@@ -753,7 +760,7 @@ export default function Layout({ children, currentPageName }: LayoutProps) {
                     <MapPin className="w-3.5 h-3.5 text-slate-400" /> Endereço
                   </span>
                   <p className="font-semibold text-slate-800">
-                    {profile?.endereco || 'Não informado'}
+                    {[profile?.rua, profile?.numero, profile?.bairro].filter(Boolean).join(', ') || 'Não informado'}
                     {profile?.cidade ? `, ${profile.cidade}` : ''}
                     {profile?.estado ? ` - ${profile.estado}` : ''}
                     {profile?.cep ? ` (CEP: ${formatCEP(profile.cep)})` : ''}
@@ -833,15 +840,19 @@ export default function Layout({ children, currentPageName }: LayoutProps) {
                   </div>
                 </div>
 
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div className="space-y-1.5 sm:col-span-2">
+                    <Label htmlFor="edit-rua" className="text-xs font-semibold">Rua / Logradouro</Label>
+                    <Input id="edit-rua" value={editFormData.rua} onChange={(e) => setEditFormData({ ...editFormData, rua: e.target.value })} placeholder="Rua / Avenida" className="bg-white" />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="edit-numero" className="text-xs font-semibold">Número</Label>
+                    <Input id="edit-numero" value={editFormData.numero} onChange={(e) => setEditFormData({ ...editFormData, numero: e.target.value })} placeholder="Nº" className="bg-white" />
+                  </div>
+                </div>
                 <div className="space-y-1.5">
-                  <Label htmlFor="edit-endereco" className="text-xs font-semibold">Endereço</Label>
-                  <Input
-                    id="edit-endereco"
-                    value={editFormData.endereco}
-                    onChange={(e) => setEditFormData({ ...editFormData, endereco: e.target.value })}
-                    placeholder="Rua, número, bairro"
-                    className="bg-white"
-                  />
+                  <Label htmlFor="edit-bairro" className="text-xs font-semibold">Bairro</Label>
+                  <Input id="edit-bairro" value={editFormData.bairro} onChange={(e) => setEditFormData({ ...editFormData, bairro: e.target.value })} placeholder="Bairro" className="bg-white" />
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">

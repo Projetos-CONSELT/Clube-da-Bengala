@@ -7,7 +7,6 @@ import Configuracoes from './pages/Configuracoes';
 import Fila from './pages/Fila';
 import Doacoes from './pages/Doacoes';
 import Notificacoes from './pages/Notificacoes';
-import Manutencao from './pages/Manutencao';
 import Atendimento from './pages/Atendimento';
 import AdminPanel from './pages/AdminPanel';
 import TriagemNucleo from './pages/TriagemNucleo';
@@ -23,7 +22,6 @@ export const PAGES = {
   Fila,
   Doacoes,
   Notificacoes,
-  Manutencao,
   Atendimento,
   AdminPanel,
   TriagemNucleo,

@@ -150,7 +150,7 @@ export default function Login() {
     try {
       if (mode === 'forgot') {
         const { error } = await supabase.auth.resetPasswordForEmail(email, {
-          redirectTo: `${window.location.origin}/login`,
+          redirectTo: `${window.location.origin}/reset-password`,
         });
         if (error) throw error;
         toast({
@@ -284,8 +284,6 @@ export default function Login() {
             nucleo_id: null,
             documento_identidade_url: docIdentidadeUrl,
             comprovante_residencia_url: docResidenciaUrl,
-            url_documento_foto: docIdentidadeUrl,
-            url_comprovante_residencia: docResidenciaUrl,
           },
         },
       });
@@ -351,9 +349,7 @@ export default function Login() {
               .update({
                 documento_identidade_url: docIdentidadeUrl,
                 comprovante_residencia_url: docResidenciaUrl,
-                url_documento_foto: docIdentidadeUrl,
-                url_comprovante_residencia: docResidenciaUrl,
-              } as any)
+              })
               .eq('id', createdUserId);
           } catch (updateErr) {
             console.warn('Aviso: Update explícito em usuarios não concluído (aguardando confirmação de e-mail):', updateErr);

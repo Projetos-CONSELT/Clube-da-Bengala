@@ -39,65 +39,6 @@ export default function Dashboard() {
 
   return (
     <div className="space-y-6">
-      {role === 'solicitante' && (
-        <Card className="border-blue-100 bg-gradient-to-r from-blue-50/50 to-indigo-50/30 overflow-hidden shadow-sm">
-          <CardContent className="p-6">
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
-              <div className="flex gap-4 items-start">
-                <div className="w-12 h-12 rounded-2xl bg-blue-100 flex items-center justify-center text-blue-600 shrink-0">
-                  <ShieldCheck className="w-6 h-6" />
-                </div>
-                <div>
-                  <h3 className="text-lg font-bold text-slate-900">Seja um Atendente</h3>
-                  <p className="text-sm text-slate-600 mt-1 max-w-xl">
-                    Gostaria de colaborar com a equipe e ajudar a gerenciar as doações e solicitações?
-                    Você pode solicitar acesso à função de atendente aqui.
-                  </p>
-                </div>
-              </div>
-              <div className="shrink-0">
-                {profile?.solicitacao_papel === 'atendente' ? (
-                  <div className="flex items-center gap-2 bg-amber-50 text-amber-800 border border-amber-200 px-4 py-2.5 rounded-xl text-sm font-semibold">
-                    <span className="w-2.5 h-2.5 rounded-full bg-amber-500 animate-pulse" />
-                    Solicitação pendente de aprovação
-                  </div>
-                ) : (
-                  <Button
-                    onClick={async () => {
-                      if (!profile?.id) return;
-                      setRequesting(true);
-                      try {
-                        const { error } = await supabase
-                          .from('usuarios')
-                          .update({ solicitacao_papel: 'atendente' })
-                          .eq('id', profile.id);
-                        if (error) throw error;
-                        toast({
-                          title: 'Solicitação enviada!',
-                          description: 'Sua solicitação para o cargo de Atendente foi enviada ao gerente.',
-                        });
-                        void refreshProfile();
-                      } catch (err: any) {
-                        toast({
-                          variant: 'destructive',
-                          title: 'Erro ao enviar solicitação',
-                          description: err.message || 'Ocorreu um erro inesperado.',
-                        });
-                      } finally {
-                        setRequesting(false);
-                      }
-                    }}
-                    disabled={requesting}
-                    className="bg-blue-600 hover:bg-blue-700 text-white rounded-xl shadow-md py-2 px-5 font-semibold transition-all shrink-0"
-                  >
-                    {requesting ? 'Solicitando...' : 'Solicitar Permissão de Atendente'}
-                  </Button>
-                )}
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-      )}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         {[
           { label: 'Empréstimos ativos', value: stats?.emprestimosAtivos ?? 0, icon: Truck, color: 'text-blue-500' },

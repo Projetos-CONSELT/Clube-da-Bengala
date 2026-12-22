@@ -92,7 +92,7 @@ export function useEquipamentosDisponiveisQuery(tipoId?: string, nucleoId?: stri
       if (!tipoId) return [];
       let q = supabase
         .from('equipamentos')
-        .select('id, codigo_patrimonio, estado_conservacao, valor_nominal, atributos_especificos, nucleo_id, tipo_id, status')
+        .select('id, codigo_patrimonio, estado_conservacao, atributos_especificos, nucleo_id, tipo_id, status')
         .eq('tipo_id', tipoId)
         .neq('status', 'manutencao')
         .eq('status', 'disponivel');

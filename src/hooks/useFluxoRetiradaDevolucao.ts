@@ -121,8 +121,7 @@ export function useRegistrarRetirada() {
 
       // Atualizar status do equipamento
       const updatePayload: any = { status: 'emprestado' };
-      if (valorNominal !== undefined) updatePayload.valor_nominal = valorNominal;
-      if (atributosAtualizados !== undefined) updatePayload.atributos = atributosAtualizados;
+      if (atributosAtualizados !== undefined) updatePayload.atributos_especificos = atributosAtualizados;
 
       const { error: eqError } = await supabase
         .from('equipamentos')

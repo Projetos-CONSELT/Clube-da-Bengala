@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/lib/AuthContext';
 import type { EquipamentoInsert, EquipamentoUpdate, TipoEquipamentoInsert } from '@/types/database.types';
-import type { AtributosEquipamento, SubtipoEquipamento, CaracteristicaEquipamento } from '@/types/domain';
+import type { AtributosEquipamento, SubtipoEquipamento, CategoriaSubtipo, CaracteristicaEquipamento } from '@/types/domain';
 import { getSubtiposTipo, setSubtiposTipo } from '@/types/domain';
 
 export const EQUIPAMENTOS_KEY = ['equipamentos'] as const;
@@ -13,7 +13,6 @@ export interface EquipamentoFormPayload {
   tipo_id: string;
   status?: EquipamentoInsert['status'];
   doador_id?: string | null;
-  valor_nominal?: number | null;
   atributos?: AtributosEquipamento;
 }
 
@@ -23,7 +22,6 @@ function toEquipamentoInsert(payload: EquipamentoFormPayload): EquipamentoInsert
     tipo_id: payload.tipo_id,
     status: payload.status ?? 'disponivel',
     doador_id: payload.doador_id ?? null,
-    valor_nominal: payload.valor_nominal ?? null,
     atributos_especificos: payload.atributos ?? {},
   };
 }
@@ -315,16 +313,16 @@ export function useCaracteristicasByTipoQuery(tipoEquipamentoId?: string | null)
           id,
           tipo_equipamento_id,
           nome,
-          created_at,
+          criado_em,
           valores_caracteristica (
             id,
             caracteristica_id,
             valor,
-            created_at
+            ordem
           )
         `)
         .eq('tipo_equipamento_id', tipoEquipamentoId)
-        .order('created_at', { ascending: true });
+        .order('criado_em', { ascending: true });
 
       if (error) {
         console.error('Erro ao buscar características do tipo:', error);
@@ -346,15 +344,15 @@ export function useAllCaracteristicasQuery() {
           id,
           tipo_equipamento_id,
           nome,
-          created_at,
+          criado_em,
           valores_caracteristica (
             id,
             caracteristica_id,
             valor,
-            created_at
+            ordem
           )
         `)
-        .order('created_at', { ascending: true });
+        .order('criado_em', { ascending: true });
 
       if (error) {
         console.error('Erro ao buscar todas as características:', error);
@@ -449,9 +447,10 @@ export function useSaveCaracteristicasTipo() {
         );
 
         if (uniqueValores.length > 0) {
-          const valoresToInsert = uniqueValores.map((val) => ({
+          const valoresToInsert = uniqueValores.map((val, idx) => ({
             caracteristica_id: caractId as string,
             valor: val,
+            ordem: idx,
           }));
 
           const { error: valErr } = await supabase
