@@ -20,6 +20,13 @@ Deno.serve(async (req: Request) => {
     return new Response('ok', { headers: corsHeaders });
   }
 
+  if (req.method !== 'POST') {
+    return new Response(JSON.stringify({ error: 'Método não permitido' }), {
+      status: 405,
+      headers: { ...corsHeaders, Allow: 'POST, OPTIONS', 'Content-Type': 'application/json' },
+    });
+  }
+
   try {
     const cronSecret = Deno.env.get('CRON_SECRET') || '';
     const authHeader = req.headers.get('authorization') || '';

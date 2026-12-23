@@ -901,7 +901,7 @@ function RecibosTab({ solicitacaoId }: RecibosTabProps) {
         }}
         className="w-full"
       >
-        <FileText className="w-4 h-4 mr-2" /> Gerar PDF (em breve)
+        <FileText className="w-4 h-4 mr-2" /> Baixar Recibo em PDF
       </Button>
     </div>
   );
@@ -1214,8 +1214,17 @@ export default function Solicitacoes() {
     let finalBeneficiarioId = formData.beneficiario_id;
 
     if (finalBeneficiarioId === 'novo') {
-      if (!novoBeneficiario.nome_completo || !novoBeneficiario.cpf || !novoBeneficiario.data_nascimento) {
-        toast({ variant: 'destructive', title: 'Preencha os dados obrigatórios do novo beneficiário.' });
+      if (
+        !novoBeneficiario.nome_completo ||
+        !novoBeneficiario.cpf ||
+        !novoBeneficiario.data_nascimento ||
+        !novoBeneficiario.altura_cm ||
+        !novoBeneficiario.peso_kg
+      ) {
+        toast({
+          variant: 'destructive',
+          title: 'Preencha os dados obrigatórios do novo beneficiário (nome, CPF, data de nascimento, altura e peso).',
+        });
         return;
       }
       try {
@@ -1853,21 +1862,23 @@ export default function Solicitacoes() {
                   </div>
                   <div className="grid grid-cols-3 gap-2">
                     <div>
-                      <Label className="text-xs">Altura (cm)</Label>
+                      <Label className="text-xs">Altura (cm) *</Label>
                       <Input
                         type="number"
                         value={novoBeneficiario.altura_cm}
                         onChange={(e) => setNovoBeneficiario({ ...novoBeneficiario, altura_cm: e.target.value })}
                         className="bg-white"
+                        required
                       />
                     </div>
                     <div>
-                      <Label className="text-xs">Peso (kg)</Label>
+                      <Label className="text-xs">Peso (kg) *</Label>
                       <Input
                         type="number"
                         value={novoBeneficiario.peso_kg}
                         onChange={(e) => setNovoBeneficiario({ ...novoBeneficiario, peso_kg: e.target.value })}
                         className="bg-white"
+                        required
                       />
                     </div>
                     <div>
@@ -2176,8 +2187,13 @@ export default function Solicitacoes() {
                 createBeneficiario.isPending ||
                 !formData.tipo_equipamento_id ||
                 !formData.beneficiario_id ||
-                (formData.beneficiario_id === 'novo' && (!novoBeneficiario.nome_completo || !novoBeneficiario.cpf || !novoBeneficiario.data_nascimento)) ||
-                (caracteristicas.length > 0 && caracteristicas.some((c) => !caracteristicasRespostas[c.nome])) ||
+                (formData.beneficiario_id === 'novo' && (
+                  !novoBeneficiario.nome_completo ||
+                  !novoBeneficiario.cpf ||
+                  !novoBeneficiario.data_nascimento ||
+                  !novoBeneficiario.altura_cm ||
+                  !novoBeneficiario.peso_kg
+                )) ||
                 !selectedNucleoId
               }
             >
@@ -2917,11 +2933,15 @@ export default function Solicitacoes() {
                     }
 
                     // 2. Registrar a Retirada persistindo dados completos
+                    const dataRetiradaFinal = retiradaDataRealizada
+                      ? new Date(`${retiradaDataRealizada}T12:00:00`)
+                      : new Date();
+
                     registrarRetiradaMutation.mutate(
                       {
                         solicitacaoId: selected.id,
                         equipamentoId: eqId,
-                        dataRetirada: retiradaDataRealizada ? new Date(retiradaDataRealizada).toISOString() : new Date().toISOString(),
+                        dataRetirada: dataRetiradaFinal.toISOString(),
                         dataPrevistaDevolucao: new Date(retiradaEquipamento),
                         nomeResponsavel: retiradaResponsavel.trim(),
                         nomeRetirador: retiradaNomeRetirador.trim(),
@@ -2951,7 +2971,7 @@ export default function Solicitacoes() {
                               cpf_beneficiario: selected.beneficiario?.cpf,
                               descricao_equipamento: selected.tipo_equipamento?.nome || 'Equipamento',
                               codigo_patrimonio: eqObj?.codigo_patrimonio,
-                              data_retirada: new Date(),
+                              data_retirada: dataRetiradaFinal,
                               data_prevista_devolucao: new Date(retiradaEquipamento),
                               nome_responsavel: retiradaResponsavel.trim() || user?.full_name || 'Clube da Bengala',
                               nome_retirador: retiradaNomeRetirador.trim() || selected.solicitante?.nome_completo || 'Solicitante',
@@ -3414,7 +3434,7 @@ export default function Solicitacoes() {
                 </div>
               </div>
               <p className="text-sm text-slate-600 bg-blue-50 p-3 rounded-lg border border-blue-200">
-                Ao confirmar, será gerado um recibo de pagamento automáticamente.
+                Ao confirmar, será gerado um recibo de pagamento automaticamente.
               </p>
             </div>
           )}

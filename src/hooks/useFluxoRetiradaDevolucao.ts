@@ -286,8 +286,8 @@ export function useRegistrarDevolucao() {
 
       return { success: true };
     },
-    onSuccess: (_, { solicitacaoId }) => {
-      qc.invalidateQueries({ queryKey: ['solicitacoes', { solicitacaoId }] });
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['solicitacoes'] });
       qc.invalidateQueries({ queryKey: ['equipamentos'] });
       qc.invalidateQueries({ queryKey: ['emprestimos'] });
     },
@@ -370,8 +370,8 @@ export function useRegistrarBoletoRessarcimento() {
 
       return data;
     },
-    onSuccess: (_, { solicitacaoId }) => {
-      qc.invalidateQueries({ queryKey: ['solicitacoes', { solicitacaoId }] });
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['solicitacoes'] });
     },
   });
 }
@@ -470,9 +470,11 @@ export function useRegistrarPagamentoRessarcimento() {
       return reciboData;
     },
     onSuccess: (_, { solicitacaoId, solicitanteId }) => {
-      qc.invalidateQueries({ queryKey: ['solicitacoes', { solicitacaoId }] });
+      qc.invalidateQueries({ queryKey: ['solicitacoes'] });
+      qc.invalidateQueries({ queryKey: ['usuarios'] });
       qc.invalidateQueries({ queryKey: ['usuarios', { userId: solicitanteId }] });
       qc.invalidateQueries({ queryKey: ['recibos_pagamento'] });
+      qc.invalidateQueries({ queryKey: [...FLUXO_KEY, { solicitacaoId, type: 'recibo' }] });
       void qc.invalidateQueries({ queryKey: buildAuditLogRequestKey(solicitacaoId) });
     },
   });
