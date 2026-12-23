@@ -10,6 +10,7 @@ import {
 } from '@/types/domain';
 import type { TipoEquipamento } from '@/types/database.types';
 import { formatCPF, formatPhone } from '@/utils/cpf';
+import { formatCivilDatePtBr } from '@/utils/date';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -630,7 +631,7 @@ export default function TriagemNucleo() {
                       {doacao.data_nascimento && (
                         <p className="text-slate-600">
                           <span className="text-slate-500">Nascimento:</span>{' '}
-                          {new Date(doacao.data_nascimento.includes('T') ? doacao.data_nascimento : `${doacao.data_nascimento}T12:00:00`).toLocaleDateString('pt-BR')}
+                          {formatCivilDatePtBr(doacao.data_nascimento)}
                         </p>
                       )}
                     </div>
@@ -848,7 +849,7 @@ export default function TriagemNucleo() {
                   {selectedDoacao.data_nascimento && (
                     <p className="text-slate-700">
                       <span className="text-slate-500">Nascimento:</span>{' '}
-                      {new Date(selectedDoacao.data_nascimento).toLocaleDateString('pt-BR')}
+                      {formatCivilDatePtBr(selectedDoacao.data_nascimento)}
                     </p>
                   )}
                   <p className="text-slate-700">

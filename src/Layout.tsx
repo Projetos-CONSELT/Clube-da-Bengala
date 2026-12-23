@@ -421,17 +421,17 @@ export default function Layout({ children, currentPageName }: LayoutProps) {
       <div className="lg:pl-64">
         <header className="sticky top-0 z-30 bg-white/80 backdrop-blur-md border-b border-slate-200/60">
           <div className="flex items-center justify-between px-4 lg:px-8 h-16">
-            <div className="flex items-center gap-4">
+            <div className="flex items-center gap-4 min-w-0">
               <Button
                 variant="ghost"
                 size="icon"
-                className="lg:hidden"
+                className="lg:hidden shrink-0"
                 onClick={() => setSidebarOpen(true)}
               >
                 <Menu className="w-5 h-5" />
               </Button>
-              <div className="flex flex-col">
-                <h2 className="text-lg font-semibold text-slate-800 leading-tight">
+              <div className="flex flex-col min-w-0">
+                <h2 className="text-lg font-semibold text-slate-800 leading-tight truncate">
                   {navigation.find(
                     (n) =>
                       n.href === currentPageName ||
@@ -439,9 +439,12 @@ export default function Layout({ children, currentPageName }: LayoutProps) {
                   )?.name || 'Painel'}
                 </h2>
                 {isCeo && selectedNucleusName && (
-                  <span className="text-xs font-medium text-blue-600 flex items-center gap-1 mt-0.5">
-                    <Building2 className="w-3 h-3" />
-                    Núcleo: {selectedNucleusName}
+                  <span
+                    title={`Núcleo: ${selectedNucleusName}`}
+                    className="text-xs font-medium text-blue-600 flex items-center gap-1 mt-0.5 min-w-0"
+                  >
+                    <Building2 className="w-3 h-3 shrink-0" />
+                    <span className="truncate">Núcleo: {selectedNucleusName}</span>
                   </span>
                 )}
               </div>
@@ -602,7 +605,7 @@ export default function Layout({ children, currentPageName }: LayoutProps) {
                 value={requestedRole}
                 onValueChange={setRequestedRole}
               >
-                <SelectTrigger>
+                <SelectTrigger id="requested-role">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>

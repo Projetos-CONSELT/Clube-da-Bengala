@@ -17,13 +17,7 @@ import Map, { Marker, NavigationControl, Popup } from 'react-map-gl';
 import 'mapbox-gl/dist/mapbox-gl.css';
 import { useAtivosColaboradoresQuery } from '@/hooks/useColaboradores';
 import { useCeoContext } from '@/lib/CeoContext';
-
-const formatDateOnlyPtBr = (dateStr?: string | null) => {
-  if (!dateStr) return 'Não informada';
-  const normalized = dateStr.includes('T') ? dateStr : `${dateStr}T12:00:00`;
-  const parsed = new Date(normalized);
-  return isNaN(parsed.getTime()) ? dateStr : parsed.toLocaleDateString('pt-BR');
-};
+import { formatCivilDatePtBr } from '@/utils/date';
 
 const isDoacaoAprovada = (status?: string | null) => status === 'aprovada' || status === 'aprovado';
 
@@ -48,7 +42,7 @@ export default function Doacoes() {
     const contatoLinha = doacao.contato_doador ? `\nContato: ${doacao.contato_doador}` : '';
     setForm(prev => ({
       ...prev,
-      observacoes: `Doação via site.\nItem: ${doacao.item_doado}\nDoador: ${doacao.nome_doador}${contatoLinha}\nCPF: ${doacao.cpf}\nNascimento: ${formatDateOnlyPtBr(doacao.data_nascimento)}`,
+      observacoes: `Doação via site.\nItem: ${doacao.item_doado}\nDoador: ${doacao.nome_doador}${contatoLinha}\nCPF: ${doacao.cpf}\nNascimento: ${formatCivilDatePtBr(doacao.data_nascimento)}`,
     }));
     window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
     toast({
@@ -207,7 +201,7 @@ export default function Doacoes() {
                           {doacao.contato_doador && (
                             <p className="text-xs text-slate-600 font-medium">Contato: {doacao.contato_doador}</p>
                           )}
-                          <p className="text-xs text-slate-400">Nascimento: {formatDateOnlyPtBr(doacao.data_nascimento)}</p>
+                          <p className="text-xs text-slate-400">Nascimento: {formatCivilDatePtBr(doacao.data_nascimento)}</p>
                         </div>
                         <Badge variant={doacao.status === 'pendente' ? 'secondary' : isDoacaoAprovada(doacao.status) ? 'default' : 'destructive'}>
                           {isDoacaoAprovada(doacao.status) ? 'APROVADA' : doacao.status === 'pendente' ? 'PENDENTE' : 'REJEITADA'}
