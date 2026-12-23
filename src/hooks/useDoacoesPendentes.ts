@@ -33,26 +33,34 @@ export function useDoacoesPendentesQuery() {
 }
 
 export function useCreateDoacaoPendente() {
+  const qc = useQueryClient();
   return useMutation({
     mutationFn: async (payload: DoacaoPendenteInsert) => {
-      const { data, error } = await supabase
+      // Sem .select().single() para não exigir SELECT RLS em submissão anônima (F-02)
+      const { error } = await supabase
         .from('doacoes_pendentes')
-        .insert(payload)
-        .select()
-        .single();
+        .insert(payload);
       if (error) throw error;
-      return data;
+      return true;
+    },
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: DOACOES_PENDENTES_KEY });
+      void qc.invalidateQueries({ queryKey: ['doacoes_pendentes_triagem'] });
     },
   });
 }
 
+export type DoacaoStatus = 'pendente' | 'aprovada' | 'rejeitada' | 'aprovado' | 'rejeitado';
+
 export function useUpdateDoacaoPendenteStatus() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async ({ id, status }: { id: string; status: 'pendente' | 'aprovado' | 'rejeitado' }) => {
+    mutationFn: async ({ id, status }: { id: string; status: DoacaoStatus }) => {
+      const normalizedStatus =
+        status === 'aprovado' ? 'aprovada' : status === 'rejeitado' ? 'rejeitada' : status;
       const { data, error } = await supabase
         .from('doacoes_pendentes')
-        .update({ status })
+        .update({ status: normalizedStatus })
         .eq('id', id)
         .select()
         .single();
@@ -60,7 +68,8 @@ export function useUpdateDoacaoPendenteStatus() {
       return data;
     },
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: DOACOES_PENDENTES_KEY });
+      void qc.invalidateQueries({ queryKey: DOACOES_PENDENTES_KEY });
+      void qc.invalidateQueries({ queryKey: ['doacoes_pendentes_triagem'] });
     },
   });
 }

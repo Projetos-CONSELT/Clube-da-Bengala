@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Bell, CheckCircle2, Loader2, AlertCircle } from 'lucide-react';
 
 export default function Notificacoes() {
-  const { alteracoesList, isLoading, marcarTodasLidas } = useNotificacoesComBadges();
+  const { alteracoesList, unreadCount, isLoading, marcarUmaLida, marcarTodasLidas } = useNotificacoesComBadges();
 
 
   // Tratamento de Loading explícito e claro
@@ -19,10 +19,21 @@ export default function Notificacoes() {
 
   return (
     <div className="max-w-4xl mx-auto space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between flex-wrap gap-3">
         <h2 className="text-2xl font-bold text-slate-900 flex items-center gap-2">
           <Bell className="w-6 h-6 text-blue-600" /> Central de Notificações
         </h2>
+        {unreadCount > 0 && (
+          <Button
+            variant="outline"
+            size="sm"
+            className="text-blue-600 border-blue-200 hover:bg-blue-50"
+            onClick={() => void marcarTodasLidas()}
+          >
+            <CheckCircle2 className="w-4 h-4 mr-2" />
+            Marcar todas como lidas ({unreadCount})
+          </Button>
+        )}
       </div>
 
       {/* Tratamento para Lista Vazia */}
@@ -59,13 +70,13 @@ export default function Notificacoes() {
                   </p>
                 </div>
 
-                {/* Botão Marcar como Lida */}
+                {/* Botão Marcar como Lida individual (F-21) */}
                 {!notificacao.lido && (
                   <Button
                     variant="outline"
                     size="sm"
                     className="shrink-0 text-blue-600 border-blue-200 hover:bg-blue-100 w-full sm:w-auto"
-                    onClick={() => marcarTodasLidas()}
+                    onClick={() => void marcarUmaLida(notificacao.id)}
                   >
                     <CheckCircle2 className="w-4 h-4 mr-2" />
                     Marcar como lida

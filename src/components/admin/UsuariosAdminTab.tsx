@@ -392,6 +392,7 @@ export default function UsuariosAdminTab() {
                         >
                           <SelectTrigger className="w-[140px] h-9"><SelectValue /></SelectTrigger>
                           <SelectContent>
+                            {u.papel === 'ceo' && <SelectItem value="ceo">CEO</SelectItem>}
                             <SelectItem value="gerente">Gerente</SelectItem>
                             <SelectItem value="atendente">Atendente</SelectItem>
                             <SelectItem value="solicitante">Solicitante</SelectItem>
@@ -414,7 +415,7 @@ export default function UsuariosAdminTab() {
                         {u.solicitacao_papel && (currentUserRole === 'gerente' || currentUserRole === 'ceo') && (
                           <div className="flex justify-end gap-2">
                             <Button size="sm" className="bg-emerald-600 hover:bg-emerald-700 text-white h-7 text-xs" onClick={() => updateUsuario.mutate({ id: u.id, patch: { papel: u.solicitacao_papel as UserRole, solicitacao_papel: null } }, { onSuccess: () => toast({ title: 'Aprovado' }) })}>Aceitar</Button>
-                            <Button size="sm" variant="outline" className="text-red-600 h-7 text-xs" onClick={() => updateUsuario.mutate({ id: u.id, patch: { papel: 'solicitante', solicitacao_papel: null } }, { onSuccess: () => toast({ title: 'Recusado' }) })}>Recusar</Button>
+                            <Button size="sm" variant="outline" className="text-red-600 h-7 text-xs" onClick={() => updateUsuario.mutate({ id: u.id, patch: { solicitacao_papel: null } }, { onSuccess: () => toast({ title: 'Solicitação recusada. Cargo atual mantido.' }) })}>Recusar</Button>
                           </div>
                         )}
                       </TableCell>

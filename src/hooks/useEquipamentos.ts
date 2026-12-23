@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/lib/AuthContext';
+import { useCeoContext } from '@/lib/CeoContext';
 import type { EquipamentoInsert, EquipamentoUpdate, TipoEquipamentoInsert } from '@/types/database.types';
 import type { AtributosEquipamento, SubtipoEquipamento, CategoriaSubtipo, CaracteristicaEquipamento } from '@/types/domain';
 import { getSubtiposTipo, setSubtiposTipo } from '@/types/domain';
@@ -12,15 +13,20 @@ export interface EquipamentoFormPayload {
   codigo_patrimonio: string;
   tipo_id: string;
   status?: EquipamentoInsert['status'];
+  estado_conservacao?: string | null;
   doador_id?: string | null;
   atributos?: AtributosEquipamento;
 }
 
 function toEquipamentoInsert(payload: EquipamentoFormPayload): EquipamentoInsert {
+  const estadoConservacao =
+    payload.estado_conservacao ??
+    (payload.atributos?.estado_conservacao ? String(payload.atributos.estado_conservacao) : 'Bom');
   return {
     codigo_patrimonio: payload.codigo_patrimonio,
     tipo_id: payload.tipo_id,
     status: payload.status ?? 'disponivel',
+    estado_conservacao: estadoConservacao,
     doador_id: payload.doador_id ?? null,
     atributos_especificos: payload.atributos ?? {},
   };
@@ -28,12 +34,15 @@ function toEquipamentoInsert(payload: EquipamentoFormPayload): EquipamentoInsert
 
 export function useCreateEquipamento() {
   const qc = useQueryClient();
-  const { user, role } = useAuth();
+  const { user } = useAuth();
+  const { selectedNucleusId } = useCeoContext();
   return useMutation({
     mutationFn: async (payload: EquipamentoFormPayload) => {
       const insertData = toEquipamentoInsert(payload);
-      if (role === 'gerente' && user?.nucleo_id) {
-        insertData.nucleo_id = user.nucleo_id;
+      // F-15: Preenche nucleo_id para todos os perfis de backoffice (CEO, gerente e atendente)
+      const targetNucleoId = selectedNucleusId || user?.nucleo_id || null;
+      if (targetNucleoId) {
+        insertData.nucleo_id = targetNucleoId;
       }
       
       const { data, error } = await supabase

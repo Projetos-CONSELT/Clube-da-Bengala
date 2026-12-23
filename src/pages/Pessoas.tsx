@@ -267,6 +267,7 @@ export default function Pessoas() {
       altura_cm: '' as any,
       peso_kg: '' as any,
       tamanho_calcado: '' as any,
+      data_nascimento: '',
       solicitante_id: defaultSolId,
     });
     setBenefModal(true);
@@ -280,6 +281,7 @@ export default function Pessoas() {
       altura_cm: b.altura_cm?.toString() || ('' as any),
       peso_kg: b.peso_kg?.toString() || ('' as any),
       tamanho_calcado: b.tamanho_calcado?.toString() || ('' as any),
+      data_nascimento: b.data_nascimento ? String(b.data_nascimento).slice(0, 10) : '',
       solicitante_id: b.solicitante_id || currentUser?.id || '',
     });
     setBenefModal(true);
@@ -463,6 +465,7 @@ export default function Pessoas() {
       altura_cm: data.altura_cm ? Number(data.altura_cm) : null,
       peso_kg: data.peso_kg ? Number(data.peso_kg) : null,
       tamanho_calcado: data.tamanho_calcado ? Number(data.tamanho_calcado) : null,
+      data_nascimento: data.data_nascimento || null,
       solicitante_id: data.solicitante_id || currentUser?.id,
     };
     const cb = {
@@ -563,8 +566,8 @@ export default function Pessoas() {
                             className="border-red-200 text-red-600 hover:bg-red-50 hover:text-red-700"
                             onClick={() =>
                               updateUsuario.mutate(
-                                { id: u.id, patch: { papel: 'solicitante' as UserRole, solicitacao_papel: null } },
-                                { onSuccess: () => toast({ title: `Solicitação de ${u.nome_completo} recusada e cargo removido.` }) }
+                                { id: u.id, patch: { solicitacao_papel: null } },
+                                { onSuccess: () => toast({ title: `Solicitação de ${u.nome_completo} recusada. Cargo atual mantido.` }) }
                               )
                             }
                             disabled={updateUsuario.isPending}
@@ -983,9 +986,9 @@ export default function Pessoas() {
                               <h4 className="font-bold text-slate-900 text-base">{v.nome_completo}</h4>
                               <Badge
                                 variant={v.is_ativo ? "default" : "secondary"}
-                                className={v.is_ativo ? "bg-emerald-600 hover:bg-emerald-700 text-white" : "bg-amber-100 text-amber-800 border-amber-200"}
+                                className={v.is_ativo ? "bg-emerald-600 hover:bg-emerald-700 text-white" : v.motivo_desativacao ? "bg-red-100 text-red-800 border-red-200" : "bg-amber-100 text-amber-800 border-amber-200"}
                               >
-                                {v.is_ativo ? 'Ativo' : 'Pendente de Aprovação'}
+                                {v.is_ativo ? 'Ativo' : v.motivo_desativacao ? 'Recusado / Inativo' : 'Pendente de Aprovação'}
                               </Badge>
                             </div>
 
@@ -1088,7 +1091,7 @@ export default function Pessoas() {
         )}
       </Tabs>
 
-      <Dialog open={voluntarioAcaoModal.isOpen} onOpenChange={(val) => {
+      <Dialog open={voluntarioAcaoModal.isOpen} onOpenChange={(val: boolean) => {
         if (!val) {
           setVoluntarioAcaoModal({ isOpen: false, v: null, acao: 'rejeitar' });
           setMotivoInativacao('');

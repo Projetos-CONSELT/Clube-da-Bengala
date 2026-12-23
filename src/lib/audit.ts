@@ -42,6 +42,8 @@ const AUDIT_ACTION_LABELS: Record<AuditLogActionType, string> = {
   PAYMENT_APPROVED: 'Pagamento aprovado',
   UPDATED: 'Solicitação atualizada',
   DELETED: 'Solicitação excluída',
+  TRANSFER: 'Transferência registrada',
+  RENOVACAO_SOLICITADA: 'Renovação solicitada',
 };
 
 const CURRENCY_FORMATTER = new Intl.NumberFormat('pt-BR', {
@@ -169,6 +171,18 @@ export function describeAuditLogDetails(actionType: AuditLogActionType, details:
     const detailsText = toText(record?.summary ?? record?.message ?? record?.description);
     if (detailsText) return `Solicitação excluída: ${detailsText}`;
     return 'Solicitação excluída.';
+  }
+
+  if (actionType === 'TRANSFER') {
+    const detailsText = toText(record?.summary ?? record?.message ?? record?.description ?? record?.motivo);
+    if (detailsText) return `Transferência registrada: ${detailsText}`;
+    return 'Transferência registrada.';
+  }
+
+  if (actionType === 'RENOVACAO_SOLICITADA') {
+    const detailsText = toText(record?.summary ?? record?.message ?? record?.description ?? record?.motivo);
+    if (detailsText) return `Renovação solicitada: ${detailsText}`;
+    return 'Renovação solicitada.';
   }
 
   return 'Ação registrada.';

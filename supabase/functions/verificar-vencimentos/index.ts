@@ -69,12 +69,42 @@ Deno.serve(async (req: Request) => {
 
     let emailsEnviados = 0;
     let notificacoesCriadas = 0;
+    let ignoradosDuplicidade = 0;
+
+    // F-10: Deduplicação diária (janela de 23h) em consulta única para evitar reenvios duplicados e N+1
+    const cutoffIso = new Date(Date.now() - 23 * 60 * 60 * 1000).toISOString();
+    const solicitacaoIds = Array.from(
+      new Set((vencidos || []).map((emp: any) => emp?.solicitacao?.id).filter(Boolean))
+    );
+
+    const jaNotificados = new Set<string>();
+    if (solicitacaoIds.length > 0) {
+      const { data: recentes, error: recErr } = await supabase
+        .from('notificacoes')
+        .select('solicitacao_id, usuario_id')
+        .eq('tipo', 'inadimplencia')
+        .in('solicitacao_id', solicitacaoIds)
+        .gte('created_at', cutoffIso);
+
+      if (recErr) throw recErr;
+      for (const n of recentes || []) {
+        if (n.solicitacao_id && n.usuario_id) {
+          jaNotificados.add(`${n.solicitacao_id}:${n.usuario_id}`);
+        }
+      }
+    }
 
     for (const emp of vencidos || []) {
       const sol: any = emp.solicitacao;
       const usr: any = sol?.solicitante;
       const eq: any = emp.equipamento;
       if (!sol?.id || !usr?.id) continue;
+
+      const dedupeKey = `${sol.id}:${usr.id}`;
+      if (jaNotificados.has(dedupeKey)) {
+        ignoradosDuplicidade++;
+        continue;
+      }
 
       const itemNome = eq?.tipo?.nome || eq?.codigo_patrimonio || 'Equipamento';
 
@@ -85,7 +115,10 @@ Deno.serve(async (req: Request) => {
         titulo: 'Empréstimo com devolução em atraso',
         descricao: `O empréstimo do item ${itemNome} (protocolo #${sol.protocolo}) venceu em ${new Date(emp.data_prevista_devolucao).toLocaleDateString('pt-BR')}.`,
       });
-      if (!notifErr) notificacoesCriadas++;
+      if (!notifErr) {
+        notificacoesCriadas++;
+        jaNotificados.add(dedupeKey);
+      }
 
       if (resendApiKey && usr.email) {
         const res = await fetch('https://api.resend.com/emails', {
@@ -111,6 +144,7 @@ Deno.serve(async (req: Request) => {
         total_vencidos: (vencidos || []).length,
         notificacoes_criadas: notificacoesCriadas,
         emails_enviados: emailsEnviados,
+        ignorados_duplicidade: ignoradosDuplicidade,
       }),
       { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
     );

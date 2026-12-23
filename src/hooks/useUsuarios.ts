@@ -32,6 +32,25 @@ export function useUsuariosQuery() {
   });
 }
 
+export function useAllGerentesQuery() {
+  const { isAuthenticated, role } = useAuth();
+
+  return useQuery({
+    queryKey: [...USUARIOS_KEY, 'all-gerentes'],
+    enabled: isAuthenticated && isBackOfficeRole(role),
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('usuarios')
+        .select('*')
+        .eq('papel', 'gerente')
+        .order('nome_completo', { ascending: true });
+
+      if (error) throw error;
+      return data ?? [];
+    },
+  });
+}
+
 export function useUpdateUsuario() {
   const qc = useQueryClient();
   return useMutation({

@@ -53,14 +53,14 @@ export function useCreateEmprestimo() {
           .eq('id', payload.solicitacao_id)
           .maybeSingle();
 
-        await supabase.from('solicitacoes').update({ status: 'encerrada' }).eq('id', payload.solicitacao_id);
+        await supabase.from('solicitacoes').update({ status: 'equipamento_emprestado' }).eq('id', payload.solicitacao_id);
 
         const audit = await createAuditLog({
           requestId: payload.solicitacao_id,
           actionType: 'STATUS_CHANGED',
           details: {
             from_status: current?.status ?? null,
-            to_status: 'encerrada',
+            to_status: 'equipamento_emprestado',
             protocolo: current?.protocolo ?? null,
             motivo: 'Empréstimo direto criado',
             equipamento_id: payload.equipamento_id,
@@ -120,20 +120,9 @@ export function useRenovarEmprestimoRpc() {
       if (error) throw error;
       return { id, ...(data as { nova_data: string; renovacoes_realizadas: number }) };
     },
-    onSuccess: (data) => {
-      // Atualiza o estado local sem recarregar tudo
-      qc.setQueryData(EMPRESTIMOS_KEY, (old: EmprestimoComRelacoes[] | undefined) => {
-        if (!old) return old;
-        return old.map((e) =>
-          e.id === data.id
-            ? {
-              ...e,
-              data_prevista_devolucao: data.nova_data,
-              renovacoes_realizadas: data.renovacoes_realizadas,
-            }
-            : e
-        );
-      });
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: EMPRESTIMOS_KEY });
+      void qc.invalidateQueries({ queryKey: ['solicitacoes'] });
     },
   });
 }

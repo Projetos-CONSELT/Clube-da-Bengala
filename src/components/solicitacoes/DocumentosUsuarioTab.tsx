@@ -1,10 +1,9 @@
 import React, { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/components/ui/use-toast';
-import { Loader2, Upload, FileText, CheckCircle, XCircle } from 'lucide-react';
-import { useUploadDocumentosUsuario } from '@/hooks/useUploadDocumentosUsuario';
+import { Loader2, Upload, FileText, CheckCircle, XCircle, ExternalLink } from 'lucide-react';
+import { createDocumentoSignedUrl, useUploadDocumentosUsuario } from '@/hooks/useUploadDocumentosUsuario';
 import { supabase } from '@/lib/supabase';
-import { useAuth } from '@/lib/AuthContext';
 import { Textarea } from '@/components/ui/textarea';
 
 interface DocumentosUsuarioTabProps {
@@ -39,6 +38,26 @@ export function DocumentosUsuarioTab({
   const { toast } = useToast();
   const [motivoRejeicao, setMotivoRejeicao] = useState('');
   const [isUpdating, setIsUpdating] = useState(false);
+  const [openingDoc, setOpeningDoc] = useState<'identidade' | 'residencia' | null>(null);
+
+  const idUploadIdentidade = `upload-identidade-${solicitacaoId || solicitanteId}`;
+  const idUploadResidencia = `upload-residencia-${solicitacaoId || solicitanteId}`;
+
+  const handleOpenDocument = async (rawPathOrUrl: string, kind: 'identidade' | 'residencia') => {
+    setOpeningDoc(kind);
+    try {
+      const signedUrl = await createDocumentoSignedUrl(rawPathOrUrl, 3600);
+      window.open(signedUrl, '_blank', 'noopener,noreferrer');
+    } catch (err: any) {
+      toast({
+        variant: 'destructive',
+        title: 'Não foi possível abrir o documento',
+        description: err?.message || 'Verifique suas permissões e tente novamente.',
+      });
+    } finally {
+      setOpeningDoc(null);
+    }
+  };
 
   const handleUpload = async (e: React.ChangeEvent<HTMLInputElement>, tipo: 'identidade' | 'residencia') => {
     const file = e.target.files?.[0];
@@ -50,6 +69,8 @@ export function DocumentosUsuarioTab({
       if (onUpdateStatus) onUpdateStatus();
     } catch (err: any) {
       toast({ variant: 'destructive', title: 'Erro ao enviar', description: err.message });
+    } finally {
+      e.target.value = '';
     }
   };
 
@@ -57,10 +78,11 @@ export function DocumentosUsuarioTab({
     if (!solicitanteId) return;
     setIsUpdating(true);
     try {
-      await supabase
+      const { error } = await supabase
         .from('usuarios')
         .update({ documentos_aprovados: true, motivo_rejeicao_documentos: null })
         .eq('id', solicitanteId);
+      if (error) throw error;
       toast({ title: 'Documentos aprovados!' });
       if (onUpdateStatus) onUpdateStatus();
     } catch (err: any) {
@@ -78,20 +100,22 @@ export function DocumentosUsuarioTab({
     }
     setIsUpdating(true);
     try {
-      await supabase
+      const { error: updateErr } = await supabase
         .from('usuarios')
-        .update({ documentos_aprovados: false, motivo_rejeicao_documentos: motivoRejeicao })
+        .update({ documentos_aprovados: false, motivo_rejeicao_documentos: motivoRejeicao.trim() })
         .eq('id', solicitanteId);
-      
+      if (updateErr) throw updateErr;
+
       // Notificar o usuário
-      await supabase.from('notificacoes').insert({
+      const { error: notifErr } = await supabase.from('notificacoes').insert({
         solicitacao_id: solicitacaoId,
         usuario_id: solicitanteId,
-        tipo: 'boleto', // Ou um tipo de "documento" se existir
+        tipo: 'boleto',
         titulo: 'Documentos Rejeitados',
-        descricao: `Seus documentos foram rejeitados. Motivo: ${motivoRejeicao}`,
+        descricao: `Seus documentos foram rejeitados. Motivo: ${motivoRejeicao.trim()}`,
         lido: false,
       });
+      if (notifErr) throw notifErr;
 
       toast({ title: 'Documentos rejeitados com sucesso.' });
       setMotivoRejeicao('');
@@ -132,19 +156,30 @@ export function DocumentosUsuarioTab({
           </h4>
           {docIdentidade ? (
             <div className="space-y-3">
-              <a href={docIdentidade} target="_blank" rel="noreferrer" className="text-blue-600 hover:underline text-sm break-all">
+              <Button
+                type="button"
+                variant="link"
+                className="p-0 h-auto text-blue-600 text-sm inline-flex items-center gap-1.5"
+                onClick={() => handleOpenDocument(docIdentidade, 'identidade')}
+                disabled={openingDoc === 'identidade'}
+              >
+                {openingDoc === 'identidade' ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <ExternalLink className="w-3.5 h-3.5" />
+                )}
                 Visualizar Arquivo Atual
-              </a>
+              </Button>
               {(!documentosAprovados || isBackOffice) && (
                 <div className="mt-2">
                   <input
                     type="file"
-                    id="upload-identidade"
+                    id={idUploadIdentidade}
                     className="hidden"
                     onChange={(e) => handleUpload(e, 'identidade')}
                     accept="image/*,.pdf"
                   />
-                  <Button variant="outline" size="sm" onClick={() => document.getElementById('upload-identidade')?.click()} disabled={isUploading}>
+                  <Button variant="outline" size="sm" onClick={() => document.getElementById(idUploadIdentidade)?.click()} disabled={isUploading}>
                     {isUploading ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Upload className="w-4 h-4 mr-2" />}
                     Substituir Documento
                   </Button>
@@ -156,12 +191,12 @@ export function DocumentosUsuarioTab({
               <p className="text-sm text-slate-500 mb-3">Nenhum documento enviado.</p>
               <input
                 type="file"
-                id="upload-identidade"
+                id={idUploadIdentidade}
                 className="hidden"
                 onChange={(e) => handleUpload(e, 'identidade')}
                 accept="image/*,.pdf"
               />
-              <Button onClick={() => document.getElementById('upload-identidade')?.click()} disabled={isUploading}>
+              <Button onClick={() => document.getElementById(idUploadIdentidade)?.click()} disabled={isUploading}>
                 {isUploading ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Upload className="w-4 h-4 mr-2" />}
                 Enviar Documento
               </Button>
@@ -177,19 +212,30 @@ export function DocumentosUsuarioTab({
           </h4>
           {docResidencia ? (
             <div className="space-y-3">
-              <a href={docResidencia} target="_blank" rel="noreferrer" className="text-blue-600 hover:underline text-sm break-all">
+              <Button
+                type="button"
+                variant="link"
+                className="p-0 h-auto text-blue-600 text-sm inline-flex items-center gap-1.5"
+                onClick={() => handleOpenDocument(docResidencia, 'residencia')}
+                disabled={openingDoc === 'residencia'}
+              >
+                {openingDoc === 'residencia' ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <ExternalLink className="w-3.5 h-3.5" />
+                )}
                 Visualizar Arquivo Atual
-              </a>
+              </Button>
               {(!documentosAprovados || isBackOffice) && (
                 <div className="mt-2">
                   <input
                     type="file"
-                    id="upload-residencia"
+                    id={idUploadResidencia}
                     className="hidden"
                     onChange={(e) => handleUpload(e, 'residencia')}
                     accept="image/*,.pdf"
                   />
-                  <Button variant="outline" size="sm" onClick={() => document.getElementById('upload-residencia')?.click()} disabled={isUploading}>
+                  <Button variant="outline" size="sm" onClick={() => document.getElementById(idUploadResidencia)?.click()} disabled={isUploading}>
                     {isUploading ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Upload className="w-4 h-4 mr-2" />}
                     Substituir Comprovante
                   </Button>
@@ -201,12 +247,12 @@ export function DocumentosUsuarioTab({
               <p className="text-sm text-slate-500 mb-3">Nenhum comprovante enviado.</p>
               <input
                 type="file"
-                id="upload-residencia"
+                id={idUploadResidencia}
                 className="hidden"
                 onChange={(e) => handleUpload(e, 'residencia')}
                 accept="image/*,.pdf"
               />
-              <Button onClick={() => document.getElementById('upload-residencia')?.click()} disabled={isUploading}>
+              <Button onClick={() => document.getElementById(idUploadResidencia)?.click()} disabled={isUploading}>
                 {isUploading ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Upload className="w-4 h-4 mr-2" />}
                 Enviar Comprovante
               </Button>

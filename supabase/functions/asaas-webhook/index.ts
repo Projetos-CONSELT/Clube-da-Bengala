@@ -18,15 +18,22 @@ serve(async (req) => {
     return new Response('ok', { headers: corsHeaders });
   }
 
+  if (req.method !== 'POST') {
+    return new Response(JSON.stringify({ error: 'Método não permitido. Utilize POST.' }), {
+      status: 405,
+      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+    });
+  }
+
   try {
     const supabaseUrl = Deno.env.get('SUPABASE_URL') || '';
     const supabaseServiceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '';
     const asaasWebhookSecret = Deno.env.get('ASAAS_WEBHOOK_SECRET') || '';
 
-    // Validação opcional de token do webhook
+    // F-07: Validação obrigatória de segredo e header (bloqueia bypass por ausência de header)
     const receivedToken = req.headers.get('asaas-access-token');
-    if (asaasWebhookSecret && receivedToken && receivedToken !== asaasWebhookSecret) {
-      return new Response(JSON.stringify({ error: 'Token de webhook inválido' }), {
+    if (!asaasWebhookSecret || !receivedToken || receivedToken !== asaasWebhookSecret) {
+      return new Response(JSON.stringify({ error: 'Token de webhook ausente ou inválido' }), {
         status: 401,
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       });

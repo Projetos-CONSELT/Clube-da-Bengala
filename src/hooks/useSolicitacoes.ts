@@ -74,11 +74,8 @@ export function useEquipamentosQuery() {
 
       const { data, error } = await q;
       if (error) throw error;
-      return (data ?? []).filter((e: any) =>
-        e.status !== 'manutencao' &&
-        !e.em_manutencao &&
-        !e.atributos_especificos?.em_manutencao
-      );
+      // F-05: Mantém itens em manutenção visíveis na listagem de estoque para permitir "Concluir Reparo"
+      return data ?? [];
     },
   });
 }

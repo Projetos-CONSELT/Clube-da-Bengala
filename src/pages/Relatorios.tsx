@@ -81,18 +81,15 @@ export default function Relatorios() {
     setErrorCharts(null);
 
     try {
-      // 1. Busca estatísticas de empréstimos (SEM filtros restritivos no Supabase)
-      const { data: dataEmprestimos, error: errEmprestimos } = await supabase
+      // 1. Busca estatísticas de empréstimos filtradas pelo núcleo selecionado
+      let qEmprestimos = supabase
         .from('emprestimos')
-        .select('*, solicitacao:solicitacoes(status)')
-        .eq('nucleo_id', selectedNucleusId);
-
-      // Log de depuração conforme solicitado
-      console.log("DEBUG SUPABASE EMPRÉSTIMOS:", dataEmprestimos, errEmprestimos);
-
-      if (errEmprestimos) {
-        console.warn('[Supabase Relatórios] Aviso ao carregar empréstimos:', errEmprestimos.message);
+        .select('*, solicitacao:solicitacoes(status)');
+      if (selectedNucleusId) {
+        qEmprestimos = qEmprestimos.eq('nucleo_id', selectedNucleusId);
       }
+      const { data: dataEmprestimos, error: errEmprestimos } = await qEmprestimos;
+      if (errEmprestimos) throw errEmprestimos;
 
       // Processamento resiliente dos dados recebidos do Supabase
       const rawEmprestimos = Array.isArray(dataEmprestimos) ? dataEmprestimos : [];
@@ -155,14 +152,14 @@ export default function Relatorios() {
       setEmprestimosStats(pieData);
 
       // 2. Busca estoque de equipamentos (Ativos vs. Manutenção)
-      const { data: dataEquipamentos, error: errEquipamentos } = await supabase
+      let qEquipamentos = supabase
         .from('equipamentos')
-        .select(`id, status, tipo_id, tipo:tipos_equipamento(nome)`)
-        .eq('nucleo_id', selectedNucleusId);
-
-      if (errEquipamentos) {
-        console.warn('[Supabase Relatórios] Aviso ao carregar equipamentos:', errEquipamentos.message);
+        .select(`id, status, tipo_id, tipo:tipos_equipamento(nome)`);
+      if (selectedNucleusId) {
+        qEquipamentos = qEquipamentos.eq('nucleo_id', selectedNucleusId);
       }
+      const { data: dataEquipamentos, error: errEquipamentos } = await qEquipamentos;
+      if (errEquipamentos) throw errEquipamentos;
 
       // Agrupa equipamentos por categoria/tipo
       const catMap: Record<string, { ativos: number; manutencao: number }> = {};
@@ -187,27 +184,26 @@ export default function Relatorios() {
 
       setEstoqueStats(barData);
 
-      // 3. Busca fluxo de cobranças na tabela 'solicitacoes' (onde estão atreladas as cobranças)
-      const { data: dataCobrancas, error: errCobrancas } = await supabase
+      // 3. Busca fluxo de cobranças na tabela 'solicitacoes'
+      let qCobrancas = supabase
         .from('solicitacoes')
         .select('id, status, valor_boleto_ressarcimento, pagamento_ressarcimento_realizado, data_pagamento_ressarcimento, created_at')
-        .eq('nucleo_id', selectedNucleusId)
         .order('created_at', { ascending: true });
-
-      // LOG DE DEBBUGGING EXIGIDO
-      console.log("DEBUG COBRANÇAS:", dataCobrancas);
-
-      if (errCobrancas) {
-        console.warn('[Supabase Relatórios] Aviso ao consultar cobranças:', errCobrancas.message);
+      if (selectedNucleusId) {
+        qCobrancas = qCobrancas.eq('nucleo_id', selectedNucleusId);
       }
+      const { data: dataCobrancas, error: errCobrancas } = await qCobrancas;
+      if (errCobrancas) throw errCobrancas;
 
-      // Busca recibos de pagamento adicionais se disponíveis
-      const { data: dataRecibos } = await supabase
+      // Busca recibos de pagamento filtrados pelo núcleo via relação com solicitacoes
+      let qRecibos = supabase
         .from('recibos_pagamento')
-        .select('id, solicitacao_id, valor_pago, created_at, data_emissao')
-        .eq('nucleo_id', selectedNucleusId);
-
-      console.log("DEBUG RECIBOS COBRANÇAS:", dataRecibos);
+        .select('id, solicitacao_id, valor_pago, created_at, data_emissao, solicitacao:solicitacoes!inner(nucleo_id)');
+      if (selectedNucleusId) {
+        qRecibos = qRecibos.eq('solicitacao.nucleo_id', selectedNucleusId);
+      }
+      const { data: dataRecibos, error: errRecibos } = await qRecibos;
+      if (errRecibos) throw errRecibos;
 
       // Agrupa os valores de cobrança por mês (Mês/Ano)
       const mesMap: Record<string, { total: number; pagos: number }> = {};
@@ -231,7 +227,7 @@ export default function Relatorios() {
       });
 
       (dataCobrancas || []).forEach((cob: Record<string, any>) => {
-        const valor = Number(cob.valor_boleto_ressarcimento) || (['em_cobranca', 'inadimplente'].includes(cob.status) ? 150 : 0);
+        const valor = Number(cob.valor_boleto_ressarcimento) || 0;
         if (valor <= 0) return;
 
         const dataRaw = cob.data_pagamento_ressarcimento || cob.created_at;
@@ -262,8 +258,7 @@ export default function Relatorios() {
 
       setFluxoCobrancasStats(areaData);
     } catch (err: any) {
-      console.error('[Supabase Relatórios] Erro na busca de dados dos gráficos:', err);
-      const msg = 'Erro de conexão. Verifique sua rede e tente novamente.';
+      const msg = err?.message || 'Erro de conexão. Verifique sua rede e tente novamente.';
       setErrorCharts(msg);
     } finally {
       setLoadingCharts(false);

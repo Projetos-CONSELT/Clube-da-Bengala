@@ -49,14 +49,14 @@ const PAGE_ROLES: Record<string, UserRole[]> = {
   Dashboard: BACK_OFFICE_ROLES,
   Solicitacoes: ALL_ROLES,
   Notificacoes: ALL_ROLES,
-  Pessoas: ALL_ROLES,
+  Pessoas: ['ceo', 'gerente'],
   Equipamentos: BACK_OFFICE_ROLES,
 
   Relatorios: ['ceo', 'gerente'],
   Fila: BACK_OFFICE_ROLES,
   Doacoes: ['ceo', 'gerente'],
   Atendimento: BACK_OFFICE_ROLES,
-  Configuracoes: ALL_ROLES,
+  Configuracoes: ['ceo', 'gerente'],
   AdminPanel: ['ceo', 'gerente'],
   TriagemNucleo: BACK_OFFICE_ROLES,
 };

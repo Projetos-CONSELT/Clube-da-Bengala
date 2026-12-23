@@ -699,16 +699,16 @@ function ImagensRetiradaTab({
                     solicitacao_id: solicitacao.id,
                     protocolo: solicitacao.protocolo,
                     nome_solicitante: solicitacao.solicitante?.nome_completo || 'Solicitante',
-                    cpf_solicitante: solicitacao.solicitante?.cpf,
+                    cpf_solicitante: solicitacao.solicitante?.cpf ?? undefined,
                     nome_beneficiario: solicitacao.beneficiario?.nome_completo,
-                    cpf_beneficiario: solicitacao.beneficiario?.cpf,
-                    descricao_equipamento: solicitacao.tipo_equipamento?.nome || 'Equipamento',
-                    codigo_patrimonio: solicitacao.equipamento_reservado?.codigo_patrimonio,
+                    cpf_beneficiario: solicitacao.beneficiario?.cpf ?? undefined,
+                    descricao_equipamento: solicitacao.tipo?.nome || 'Equipamento',
+                    codigo_patrimonio: (solicitacao as any).equipamento_reservado?.codigo_patrimonio ?? undefined,
                     data_retirada: solicitacao.data_retirada_realizada || retiradaLog?.created_at || new Date(),
                     data_prevista_devolucao: details?.data_prevista_devolucao || moment().add(30, 'days').toDate(),
                     nome_responsavel: details?.nome_responsavel || registrouNome || 'Clube da Bengala',
                     nome_retirador: details?.nome_retirador || solicitacao.solicitante?.nome_completo || 'Solicitante',
-                    cpf_retirador: details?.cpf_retirador || solicitacao.solicitante?.cpf,
+                    cpf_retirador: details?.cpf_retirador || solicitacao.solicitante?.cpf || undefined,
                     parentesco_retirador: details?.parentesco_retirador || 'Próprio Solicitante',
                     observacoes: details?.observacoes,
                     imagens_retirada_urls: imagens.map((img: any) => img.url_imagem),
@@ -964,12 +964,12 @@ export default function Solicitacoes() {
   const [transferModalOpen, setTransferModalOpen] = useState(false);
   const [transferDestino, setTransferDestino] = useState('');
   const [transferMotivo, setTransferMotivo] = useState('');
-  const [nucleosAtivos, setNucleosAtivos] = useState<Nucleo[]>([]);
+  const [nucleosAtivos, setNucleosAtivos] = useState<Array<{ id: string; nome: string; cidade?: string | null; estado?: string | null }>>([]);
 
   useEffect(() => {
     if (transferModalOpen) {
-      supabase.from('nucleos').select('*').eq('ativo', true).then(({ data }) => {
-        setNucleosAtivos((data || []) as Nucleo[]);
+      supabase.from('nucleos').select('id, nome, cidade, estado').eq('is_ativo', true).then(({ data }) => {
+        setNucleosAtivos(data || []);
       });
     } else {
       setTransferDestino('');
@@ -2966,16 +2966,16 @@ export default function Solicitacoes() {
                               solicitacao_id: selected.id,
                               protocolo: selected.protocolo,
                               nome_solicitante: selected.solicitante?.nome_completo || 'Solicitante',
-                              cpf_solicitante: selected.solicitante?.cpf,
+                              cpf_solicitante: selected.solicitante?.cpf ?? undefined,
                               nome_beneficiario: selected.beneficiario?.nome_completo,
-                              cpf_beneficiario: selected.beneficiario?.cpf,
-                              descricao_equipamento: selected.tipo_equipamento?.nome || 'Equipamento',
+                              cpf_beneficiario: selected.beneficiario?.cpf ?? undefined,
+                              descricao_equipamento: selected.tipo?.nome || 'Equipamento',
                               codigo_patrimonio: eqObj?.codigo_patrimonio,
                               data_retirada: dataRetiradaFinal,
                               data_prevista_devolucao: new Date(retiradaEquipamento),
                               nome_responsavel: retiradaResponsavel.trim() || user?.full_name || 'Clube da Bengala',
                               nome_retirador: retiradaNomeRetirador.trim() || selected.solicitante?.nome_completo || 'Solicitante',
-                              cpf_retirador: retiradaCpfRetirador.trim() || selected.solicitante?.cpf,
+                              cpf_retirador: retiradaCpfRetirador.trim() || selected.solicitante?.cpf || undefined,
                               parentesco_retirador: retiradaParentesco,
                               observacoes: retiradaObservacoes.trim(),
                               imagens_retirada_urls: uploadedUrls,

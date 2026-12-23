@@ -9,7 +9,7 @@ export default function TermosContent() {
           1. Aceitação dos Termos
         </h3>
         <p>
-          Ao criar uma conta e utilizar a plataforma do **Clube da Bengala**, você concorda integralmente com estes Termos de Serviço. Este sistema é destinado a gerenciar o empréstimo, doação e manutenção de equipamentos de mobilidade física e assistência social.
+          Ao criar uma conta e utilizar a plataforma do <strong>Clube da Bengala</strong>, você concorda integralmente com estes Termos de Serviço. Este sistema é destinado a gerenciar o empréstimo, doação e manutenção de equipamentos de mobilidade física e assistência social.
         </p>
       </div>
 

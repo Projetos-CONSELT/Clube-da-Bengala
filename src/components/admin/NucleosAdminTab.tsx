@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useNucleosQuery, useCreateNucleo, useUpdateNucleo, useDeleteNucleo } from '@/hooks/useNucleos';
-import { useUsuariosQuery } from '@/hooks/useUsuarios';
+import { useAllGerentesQuery } from '@/hooks/useUsuarios';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -13,8 +13,10 @@ import { useAuth } from '@/lib/AuthContext';
 import { useViaCEP } from '@/hooks/useViaCEP';
 import { useGeocoding } from '@/hooks/useGeocoding';
 import { Switch } from '@/components/ui/switch';
-import { Building2, Plus, Loader2, MapPin, Trash2, Edit, CheckCircle2, AlertCircle } from 'lucide-react';
-import type { NucleoInsert } from '@/types/database.types';
+import { Building2, Plus, Loader2, MapPin, Trash2, Edit, CheckCircle2, AlertCircle, ShieldAlert } from 'lucide-react';
+import type { Nucleo, NucleoInsert } from '@/types/database.types';
+
+const SEDE_PRINCIPAL_ID = '00000000-0000-0000-0000-000000000000';
 
 const ESTADOS_BRASIL = [
   { uf: 'AC', nome: 'Acre (AC)' },
@@ -56,7 +58,7 @@ export default function NucleosAdminTab() {
   const { toast } = useToast();
   const { role: currentUserRole, user } = useAuth();
   const { data: nucleos = [], isLoading, error } = useNucleosQuery(true);
-  const { data: usuarios = [] } = useUsuariosQuery();
+  const { data: gerentes = [] } = useAllGerentesQuery();
   const createNucleo = useCreateNucleo();
   const updateNucleo = useUpdateNucleo();
   const deleteNucleo = useDeleteNucleo();
@@ -66,6 +68,8 @@ export default function NucleosAdminTab() {
 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [originalAddressKey, setOriginalAddressKey] = useState<string>('');
+  const [deleteTarget, setDeleteTarget] = useState<Nucleo | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [cepStatus, setCepStatus] = useState<'idle' | 'found' | 'not_found'>('idle');
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -82,10 +86,22 @@ export default function NucleosAdminTab() {
     estado: '',
     latitude: 0,
     longitude: 0,
+    is_ativo: true,
   });
 
-  const gerentes = usuarios.filter(u => u.papel === 'gerente');
   const podeCriarNucleos = currentUserRole === 'ceo' || user?.pode_criar_nucleos;
+
+  const buildAddressKey = (data: {
+    cep: string;
+    rua: string;
+    numero: string;
+    bairro: string;
+    cidade: string;
+    estado: string;
+  }) =>
+    [data.cep.replace(/\D/g, ''), data.rua.trim(), data.numero.trim(), data.bairro.trim(), data.cidade.trim(), data.estado.trim()]
+      .join('|')
+      .toLowerCase();
 
   const handleInputChange = (field: string, value: string) => {
     setFormData(prev => ({ ...prev, [field]: value }));
@@ -131,6 +147,7 @@ export default function NucleosAdminTab() {
 
   const handleOpenCreate = () => {
     setEditingId(null);
+    setOriginalAddressKey('');
     setErrors({});
     setCepStatus('idle');
     setFormData({
@@ -145,15 +162,16 @@ export default function NucleosAdminTab() {
       estado: '',
       latitude: 0,
       longitude: 0,
+      is_ativo: true,
     });
     setIsModalOpen(true);
   };
 
-  const handleOpenEdit = (nucleo: any) => {
+  const handleOpenEdit = (nucleo: Nucleo) => {
     setEditingId(nucleo.id);
     setErrors({});
     setCepStatus('idle');
-    setFormData({
+    const nextData = {
       nome: nucleo.nome || '',
       gerente_id: nucleo.gerente_id || '',
       cep: nucleo.cep ? formatCEP(nucleo.cep) : '',
@@ -165,7 +183,10 @@ export default function NucleosAdminTab() {
       estado: nucleo.estado ? nucleo.estado.toUpperCase() : '',
       latitude: nucleo.latitude || 0,
       longitude: nucleo.longitude || 0,
-    });
+      is_ativo: nucleo.is_ativo !== false,
+    };
+    setFormData(nextData);
+    setOriginalAddressKey(buildAddressKey(nextData));
     setIsModalOpen(true);
   };
 
@@ -209,9 +230,11 @@ export default function NucleosAdminTab() {
     
     setIsSubmitting(true);
     let coords = { latitude: formData.latitude, longitude: formData.longitude };
-    
-    // Geocode se não tiver coordenadas e tiver endereço
-    if (coords.latitude === 0 && coords.longitude === 0 && formData.cidade && formData.estado) {
+    const currentAddressKey = buildAddressKey(formData);
+    const addressChanged = !editingId || currentAddressKey !== originalAddressKey;
+
+    // Geocode se não tiver coordenadas ou se o endereço tiver sido alterado
+    if ((addressChanged || (coords.latitude === 0 && coords.longitude === 0)) && formData.cidade && formData.estado) {
       const address = `${formData.rua || ''} ${formData.numero || ''}, ${formData.bairro || ''}, ${formData.cidade} - ${formData.estado}, ${formData.cep || ''}`.trim();
       const result = await fetchCoordinates(address);
       if (result) {
@@ -247,7 +270,7 @@ export default function NucleosAdminTab() {
       longitude: coords.longitude || null,
       gerente_id: formData.gerente_id && formData.gerente_id !== 'none' ? formData.gerente_id : null,
       endereco: enderecoFormatado || null,
-      is_ativo: true,
+      is_ativo: editingId ? formData.is_ativo : true,
     };
 
     try {
@@ -266,21 +289,32 @@ export default function NucleosAdminTab() {
     }
   };
 
-  const handleDelete = async (id: string) => {
-    if (confirm('Tem certeza que deseja excluir este núcleo?')) {
-      try {
-        await deleteNucleo.mutateAsync(id);
-        toast({ title: 'Núcleo excluído' });
-      } catch (err: any) {
-        if (err.message?.includes('foreign key') || err.message?.includes('violates foreign key constraint')) {
-          toast({ 
-            variant: 'destructive', 
-            title: 'Não é possível excluir', 
-            description: 'Este núcleo possui registros vinculados (usuários, doações, etc). Exclua ou transfira esses registros antes.' 
-          });
-        } else {
-          toast({ variant: 'destructive', title: 'Erro ao excluir', description: err.message });
-        }
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget) return;
+    if (deleteTarget.id === SEDE_PRINCIPAL_ID) {
+      toast({
+        variant: 'destructive',
+        title: 'Exclusão bloqueada',
+        description: 'A Sede Principal não pode ser excluída do sistema.',
+      });
+      setDeleteTarget(null);
+      return;
+    }
+
+    try {
+      await deleteNucleo.mutateAsync(deleteTarget.id);
+      toast({ title: 'Núcleo excluído' });
+      setDeleteTarget(null);
+    } catch (err: any) {
+      const msg = String(err?.message || '');
+      if (msg.includes('foreign key') || msg.includes('violates foreign key constraint') || msg.includes('23503')) {
+        toast({
+          variant: 'destructive',
+          title: 'Não é possível excluir núcleo com vínculos',
+          description: 'Este núcleo possui registros vinculados (usuários, beneficiários, solicitações, equipamentos, colaboradores ou doações). Utilize a opção de desativação.',
+        });
+      } else {
+        toast({ variant: 'destructive', title: 'Erro ao excluir', description: msg });
       }
     }
   };
@@ -291,6 +325,20 @@ export default function NucleosAdminTab() {
         <Loader2 className="h-10 w-10 animate-spin text-blue-600" />
         <p className="text-sm text-slate-500 font-medium">Carregando núcleos...</p>
       </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <Card className="border-red-200 bg-red-50/50 p-6 rounded-xl">
+        <div className="flex items-start gap-3 text-red-800">
+          <AlertCircle className="h-5 w-5 text-red-600 shrink-0 mt-0.5" />
+          <div>
+            <p className="font-semibold text-sm">Erro ao carregar núcleos</p>
+            <p className="text-xs text-red-700 mt-1">{error instanceof Error ? error.message : 'Tente novamente em instantes.'}</p>
+          </div>
+        </div>
+      </Card>
     );
   }
 
@@ -499,14 +547,22 @@ export default function NucleosAdminTab() {
             <TableBody>
               {nucleos.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={4} className="h-32 text-center text-slate-400 font-medium">Nenhum núcleo encontrado.</TableCell>
+                  <TableCell colSpan={5} className="h-32 text-center text-slate-400 font-medium">Nenhum núcleo encontrado.</TableCell>
                 </TableRow>
               ) : (
                 nucleos.map((n) => {
                   const gerente = gerentes.find(g => g.id === n.gerente_id);
+                  const isSedePrincipal = n.id === SEDE_PRINCIPAL_ID;
                   return (
                     <TableRow key={n.id} className="hover:bg-slate-50/30">
-                      <TableCell className="px-6 py-4 font-semibold text-slate-800">{n.nome}</TableCell>
+                      <TableCell className="px-6 py-4 font-semibold text-slate-800">
+                        {n.nome}
+                        {isSedePrincipal && (
+                          <span className="ml-2 text-[10px] font-medium px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200">
+                            Sede Padrão
+                          </span>
+                        )}
+                      </TableCell>
                       <TableCell className="px-6 py-4 text-sm text-slate-600">
                         <div className="flex items-center gap-1">
                           <MapPin className="h-4 w-4 text-slate-400" />
@@ -525,7 +581,7 @@ export default function NucleosAdminTab() {
                         <div className="flex justify-center items-center">
                           <Switch
                             checked={n.is_ativo !== false}
-                            onCheckedChange={async (checked) => {
+                            onCheckedChange={async (checked: boolean) => {
                               try {
                                 await updateNucleo.mutateAsync({ id: n.id, updates: { is_ativo: checked } });
                                 toast({ title: checked ? 'Núcleo ativado' : 'Núcleo desativado' });
@@ -540,10 +596,17 @@ export default function NucleosAdminTab() {
                       <TableCell className="px-6 py-4 text-right">
                         {podeCriarNucleos && (
                           <div className="flex justify-end gap-2">
-                            <Button size="icon" variant="ghost" className="h-8 w-8 text-blue-600" onClick={() => handleOpenEdit(n)}>
+                            <Button size="icon" variant="ghost" className="h-8 w-8 text-blue-600" onClick={() => handleOpenEdit(n)} title="Editar núcleo">
                               <Edit className="h-4 w-4" />
                             </Button>
-                            <Button size="icon" variant="ghost" className="h-8 w-8 text-red-600" onClick={() => handleDelete(n.id)}>
+                            <Button
+                              size="icon"
+                              variant="ghost"
+                              className="h-8 w-8 text-red-600 disabled:opacity-40"
+                              onClick={() => setDeleteTarget(n)}
+                              disabled={isSedePrincipal}
+                              title={isSedePrincipal ? 'A Sede Principal não pode ser excluída' : 'Excluir núcleo'}
+                            >
                               <Trash2 className="h-4 w-4" />
                             </Button>
                           </div>
@@ -557,6 +620,51 @@ export default function NucleosAdminTab() {
           </Table>
         </CardContent>
       </Card>
+
+      <Dialog open={Boolean(deleteTarget)} onOpenChange={(open: boolean) => !open && setDeleteTarget(null)}>
+        <DialogContent className="sm:max-w-md rounded-2xl">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-red-700">
+              <ShieldAlert className="h-5 w-5" /> Confirmar exclusão do núcleo
+            </DialogTitle>
+            <DialogDescription className="text-slate-600 pt-1">
+              Tem certeza que deseja excluir o núcleo <strong>{deleteTarget?.nome}</strong>? Caso existam usuários, beneficiários, solicitações, equipamentos, colaboradores ou doações vinculados, a exclusão será bloqueada por segurança — nesse caso, utilize a inativação na coluna Status.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="gap-2 sm:gap-0">
+            <Button type="button" variant="outline" onClick={() => setDeleteTarget(null)} disabled={deleteNucleo.isPending}>
+              Cancelar
+            </Button>
+            {deleteTarget && deleteTarget.is_ativo !== false && (
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={async () => {
+                  try {
+                    await updateNucleo.mutateAsync({ id: deleteTarget.id, updates: { is_ativo: false } });
+                    toast({ title: 'Núcleo desativado com segurança' });
+                    setDeleteTarget(null);
+                  } catch (err: any) {
+                    toast({ variant: 'destructive', title: 'Erro ao desativar', description: err.message });
+                  }
+                }}
+                disabled={updateNucleo.isPending || deleteNucleo.isPending}
+              >
+                Apenas Desativar
+              </Button>
+            )}
+            <Button
+              type="button"
+              variant="destructive"
+              onClick={handleConfirmDelete}
+              disabled={deleteNucleo.isPending}
+            >
+              {deleteNucleo.isPending && <Loader2 className="h-4 w-4 animate-spin mr-2" />}
+              Excluir Permanentemente
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

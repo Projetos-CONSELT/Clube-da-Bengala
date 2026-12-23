@@ -29,12 +29,8 @@ import {
   CheckCircle2,
   Clock,
   AlertCircle,
-  Copy,
-  Check,
-  QrCode,
   ArrowLeft,
   Loader2,
-  Sparkles,
   Edit3,
   Lock,
   ShieldAlert,
@@ -42,6 +38,8 @@ import {
   Calendar,
   DollarSign,
   RefreshCw,
+  ExternalLink,
+  FileText,
 } from 'lucide-react';
 import moment from 'moment';
 
@@ -71,9 +69,7 @@ export default function FaturaPagamento() {
   const [isVerifying, setIsVerifying] = useState(false);
   const [fatura, setFatura] = useState<FaturaDetalhes | null>(null);
   const [cpfVerified, setCpfVerified] = useState(false);
-  const [copiedPix, setCopiedPix] = useState(false);
-  const [copiedBoleto, setCopiedBoleto] = useState(false);
-  const [isSimulatingPayment, setIsSimulatingPayment] = useState(false);
+  const [isConfirmingPayment, setIsConfirmingPayment] = useState(false);
 
   // Estados para Edição de Cobrança (Apenas Gerentes / CEO)
   const [editModalOpen, setEditModalOpen] = useState(false);
@@ -145,14 +141,10 @@ export default function FaturaPagamento() {
     }
   };
 
-  // Mock Pix copia e cola e Barcode baseados no ID e Valor
-  const pixCopiaCola = fatura
-    ? `00020101021226840014br.gov.bcb.pix2562pix.clube-da-bengala.org/cobranca/${fatura.id}5204000053039865406${fatura.valor_boleto_ressarcimento.toFixed(2)}5802BR5917Clube da Bengala6009Sao Paulo62070503***6304D3F2`
-    : '';
-
-  const barcodeBoleto = fatura
-    ? `34191.79001 01043.513184 91020.150008 7 9823${Math.round(fatura.valor_boleto_ressarcimento * 100).toString().padStart(10, '0')}`
-    : '';
+  const hasExternalBoletoLink = Boolean(
+    fatura?.link_boleto_ressarcimento &&
+      !fatura.link_boleto_ressarcimento.includes(`/fatura/${fatura.id}`)
+  );
 
   const handleVerifyCpf = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -311,22 +303,20 @@ export default function FaturaPagamento() {
     }
   };
 
-  const handleSimularPagamento = async () => {
+  const handleConfirmarBaixaManual = async () => {
     if (!solicitacaoId || !fatura) return;
 
-    // Se estiver logado como Atendente, bloqueia alteração
-    if (isAuthenticated && isAtendente) {
+    if (!isManager) {
       toast({
         variant: 'destructive',
         title: 'Ação não permitida',
-        description: 'Usuários com nível Atendente não podem confirmar ou dar baixa em cobranças.',
+        description: 'Apenas Gerentes ou CEOs podem confirmar baixa manual de ressarcimento.',
       });
       return;
     }
 
-    setIsSimulatingPayment(true);
+    setIsConfirmingPayment(true);
     try {
-      // Chama RPC seguro para atualizar o pagamento
       const { data, error } = await supabase.rpc('confirmar_pagamento_fatura', {
         p_solicitacao_id: solicitacaoId,
         p_cpf: cpf || fatura.solicitante_cpf || '',
@@ -337,14 +327,14 @@ export default function FaturaPagamento() {
       if (data) {
         const audit = await createAuditLog({
           requestId: solicitacaoId,
-          userId: user?.id || fatura.solicitante_id,
+          userId: user?.id,
           actionType: 'PAYMENT_APPROVED',
           details: {
             protocolo: fatura.protocolo,
             valor_pago: fatura.valor_boleto_ressarcimento,
             cpf_verificado: true,
-            origem: isAuthenticated ? 'painel_gestao' : 'fatura_publica',
-            operador_papel: role || 'publico',
+            origem: 'baixa_manual_gestao',
+            operador_papel: role,
           },
         });
 
@@ -354,10 +344,9 @@ export default function FaturaPagamento() {
 
         toast({
           title: 'Pagamento Confirmado',
-          description: 'A cobrança foi baixada no sistema e o solicitante liberado.',
+          description: 'A baixa manual foi registrada no sistema e o solicitante liberado.',
         });
 
-        // Atualiza estado local da fatura
         setFatura((prev) =>
           prev
             ? {
@@ -371,8 +360,8 @@ export default function FaturaPagamento() {
       } else {
         toast({
           variant: 'destructive',
-          title: 'Erro na simulação',
-          description: 'Não foi possível registrar o pagamento.',
+          title: 'Erro ao confirmar baixa',
+          description: 'Não foi possível validar o CPF do solicitante para registrar o pagamento.',
         });
       }
     } catch (err: any) {
@@ -380,23 +369,11 @@ export default function FaturaPagamento() {
       toast({
         variant: 'destructive',
         title: 'Erro de Conexão',
-        description: err.message || 'Falha ao processar simulação.',
+        description: err.message || 'Falha ao processar baixa manual.',
       });
     } finally {
-      setIsSimulatingPayment(false);
+      setIsConfirmingPayment(false);
     }
-  };
-
-  const copyToClipboard = (text: string, type: 'pix' | 'boleto') => {
-    navigator.clipboard.writeText(text);
-    if (type === 'pix') {
-      setCopiedPix(true);
-      setTimeout(() => setCopiedPix(false), 2000);
-    } else {
-      setCopiedBoleto(true);
-      setTimeout(() => setCopiedBoleto(false), 2000);
-    }
-    toast({ title: 'Copiado!', description: 'Código copiado para a área de transferência.' });
   };
 
   if (!cpfVerified) {
@@ -591,92 +568,32 @@ export default function FaturaPagamento() {
               </div>
             </div>
 
-            {/* Abas de Pagamento (PIX e Boleto) */}
+            {/* Instruções Oficiais de Ressarcimento Manual (F-16: sem PIX/Boleto fictício) */}
             {!fatura?.pagamento_ressarcimento_realizado && (
-              <Tabs defaultValue="pix" className="w-full">
-                <TabsList className="grid w-full grid-cols-2 bg-slate-900 p-1 border border-slate-700/50 rounded-lg">
-                  <TabsTrigger value="pix" className="data-[state=active]:bg-indigo-600 data-[state=active]:text-white rounded-md text-slate-400">
-                    PIX Instantâneo
-                  </TabsTrigger>
-                  <TabsTrigger value="boleto" className="data-[state=active]:bg-indigo-600 data-[state=active]:text-white rounded-md text-slate-400">
-                    Boleto Bancário
-                  </TabsTrigger>
-                </TabsList>
-
-                {/* Aba PIX */}
-                <TabsContent value="pix" className="space-y-4 pt-4">
-                  <div className="flex flex-col items-center justify-center p-6 bg-slate-850 rounded-lg border border-slate-700/50 space-y-4">
-                    <div className="relative p-4 bg-white rounded-xl shadow-inner flex items-center justify-center">
-                      <QrCode className="w-40 h-40 text-slate-900" />
-                      <div className="absolute inset-0 flex items-center justify-center bg-indigo-600/10 backdrop-blur-[1px] rounded-xl">
-                        <span className="bg-indigo-600 text-white font-bold text-[10px] px-2 py-1 rounded-full flex items-center gap-1 shadow-md">
-                          <Sparkles className="w-3 h-3" /> PIX Ativo
-                        </span>
-                      </div>
-                    </div>
-                    <p className="text-xs text-slate-400 text-center max-w-sm">
-                      Abra o app do seu banco, escolha &quot;Pagar com QR Code / PIX&quot; e aponte a câmera para a imagem acima.
+              <div className="p-5 bg-slate-900/70 rounded-lg border border-slate-700/70 space-y-4">
+                <div className="flex items-start gap-3">
+                  <FileText className="w-5 h-5 text-indigo-400 shrink-0 mt-0.5" />
+                  <div className="space-y-1">
+                    <h3 className="text-sm font-bold text-slate-100">Instruções para Ressarcimento Manual</h3>
+                    <p className="text-xs text-slate-300 leading-relaxed whitespace-pre-line">
+                      {fatura?.texto_notificacao_boleto ||
+                        'O ressarcimento de equipamentos no Clube da Bengala é realizado por meio de boleto ou orientação oficial emitida pelo núcleo. Após efetuar o pagamento, envie o comprovante à equipe do núcleo para registro da baixa manual e emissão do recibo.'}
                     </p>
                   </div>
+                </div>
 
-                  <div className="space-y-2">
-                    <Label className="text-slate-300 text-xs">PIX Copia e Cola</Label>
-                    <div className="flex gap-2">
-                      <Input
-                        readOnly
-                        value={pixCopiaCola}
-                        className="bg-slate-900 border-slate-700 text-slate-300 font-mono text-xs select-all focus:ring-0"
-                      />
-                      <Button
-                        type="button"
-                        className="bg-indigo-600 hover:bg-indigo-700 text-white shrink-0"
-                        onClick={() => copyToClipboard(pixCopiaCola, 'pix')}
-                      >
-                        {copiedPix ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
-                      </Button>
-                    </div>
+                {hasExternalBoletoLink && fatura?.link_boleto_ressarcimento && (
+                  <div className="pt-2">
+                    <Button
+                      type="button"
+                      className="w-full sm:w-auto bg-indigo-600 hover:bg-indigo-700 text-white gap-2"
+                      onClick={() => window.open(fatura.link_boleto_ressarcimento, '_blank', 'noopener,noreferrer')}
+                    >
+                      <ExternalLink className="w-4 h-4" /> Abrir Link Oficial do Boleto
+                    </Button>
                   </div>
-                </TabsContent>
-
-                {/* Aba Boleto */}
-                <TabsContent value="boleto" className="space-y-4 pt-4">
-                  <div className="p-6 bg-slate-850 rounded-lg border border-slate-700/50 flex flex-col items-center space-y-4">
-                    <div className="w-full h-12 bg-slate-900 border border-slate-700/50 rounded flex items-center justify-around overflow-hidden px-4 select-none opacity-80">
-                      {Array.from({ length: 42 }).map((_, i) => (
-                        <div
-                          key={i}
-                          className="bg-slate-300"
-                          style={{
-                            width: `${[1, 2, 3, 4][Math.floor(Math.random() * 4)]}px`,
-                            height: '80%',
-                          }}
-                        />
-                      ))}
-                    </div>
-                    <p className="text-xs text-slate-400 text-center max-w-sm">
-                      Copie o código digitável do boleto abaixo para pagar no app do seu banco ou internet banking.
-                    </p>
-                  </div>
-
-                  <div className="space-y-2">
-                    <Label className="text-slate-300 text-xs">Código de Barras Digitável</Label>
-                    <div className="flex gap-2">
-                      <Input
-                        readOnly
-                        value={barcodeBoleto}
-                        className="bg-slate-900 border-slate-700 text-slate-300 font-mono text-xs select-all focus:ring-0"
-                      />
-                      <Button
-                        type="button"
-                        className="bg-indigo-600 hover:bg-indigo-700 text-white shrink-0"
-                        onClick={() => copyToClipboard(barcodeBoleto, 'boleto')}
-                      >
-                        {copiedBoleto ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
-                      </Button>
-                    </div>
-                  </div>
-                </TabsContent>
-              </Tabs>
+                )}
+              </div>
             )}
 
             {/* Recibo e Confirmação de Sucesso */}
@@ -695,35 +612,33 @@ export default function FaturaPagamento() {
               </div>
             )}
 
-            {/* Sandbox Simulation Box - Exibido apenas para Gestores ou em teste público (oculto para atendentes) */}
-            {!fatura?.pagamento_ressarcimento_realizado && !isAtendente && (
+            {/* Baixa Manual — Exclusiva para Gerente / CEO */}
+            {!fatura?.pagamento_ressarcimento_realizado && isManager && (
               <div className="pt-4 border-t border-slate-700/50 space-y-3">
-                <div className="bg-slate-900 border border-indigo-500/20 rounded-lg p-4 flex flex-col md:flex-row items-center justify-between gap-4">
+                <div className="bg-slate-900 border border-emerald-500/20 rounded-lg p-4 flex flex-col md:flex-row items-center justify-between gap-4">
                   <div className="space-y-1">
-                    <span className="text-[10px] font-bold tracking-wider text-indigo-400 uppercase bg-indigo-500/10 px-2 py-0.5 rounded-full">
-                      Área de Teste (Gateway)
+                    <span className="text-[10px] font-bold tracking-wider text-emerald-400 uppercase bg-emerald-500/10 px-2 py-0.5 rounded-full">
+                      Baixa Manual (Gestão)
                     </span>
                     <p className="text-xs text-slate-400 mt-1">
-                      {isManager
-                        ? 'Como Gestor, você pode testar a conciliação bancária e baixar o faturamento manualmente.'
-                        : 'Deseja testar a baixa automática e conciliação bancária imediatamente no ambiente simulado?'}
+                      Confirme o recebimento do comprovante para registrar a quitação manual, emitir o recibo e liberar o solicitante.
                     </p>
                   </div>
                   <Button
                     type="button"
-                    onClick={handleSimularPagamento}
-                    disabled={isSimulatingPayment}
-                    className="bg-indigo-600 hover:bg-indigo-700 text-white font-semibold transition-all text-xs flex items-center gap-1.5 whitespace-nowrap"
+                    onClick={handleConfirmarBaixaManual}
+                    disabled={isConfirmingPayment}
+                    className="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold transition-all text-xs flex items-center gap-1.5 whitespace-nowrap"
                   >
-                    {isSimulatingPayment ? (
+                    {isConfirmingPayment ? (
                       <>
                         <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                        Processando...
+                        Confirmando...
                       </>
                     ) : (
                       <>
-                        <Sparkles className="w-3.5 h-3.5" />
-                        Simular Confirmação de Pagamento
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                        Confirmar Baixa Manual
                       </>
                     )}
                   </Button>

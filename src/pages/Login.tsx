@@ -25,6 +25,7 @@ function getErrorMessage(error: unknown): string {
 
 export default function Login() {
   const [mode, setMode] = useState<AuthMode>('signin');
+  const [loginIdentifier, setLoginIdentifier] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
 
@@ -78,6 +79,21 @@ export default function Login() {
   const toggleMode = () => {
     resetSignupFields();
     setMode((current) => (current === 'signin' ? 'signup' : 'signin'));
+  };
+
+  const handleLoginIdentifierChange = (event: ChangeEvent<HTMLInputElement>) => {
+    const value = event.target.value;
+    // Se contiver letras ou '@', trata como e-mail sem mascarar (F-11)
+    if (/[a-zA-Z@]/.test(value)) {
+      setLoginIdentifier(value);
+      return;
+    }
+    const digits = value.replace(/\D/g, '').slice(0, 11);
+    const formatted = digits
+      .replace(/(\d{3})(\d)/, '$1.$2')
+      .replace(/(\d{3})(\d)/, '$1.$2')
+      .replace(/(\d{3})(\d{1,2})$/, '$1-$2');
+    setLoginIdentifier(formatted);
   };
 
   const handleCpfChange = (event: ChangeEvent<HTMLInputElement>) => {
@@ -146,6 +162,7 @@ export default function Login() {
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setLoading(true);
+    let resolvedAuthEmail = email;
 
     try {
       if (mode === 'forgot') {
@@ -182,22 +199,25 @@ export default function Login() {
       }
 
       if (mode === 'signin') {
-        // Se estivermos em modo signIn, buscamos o e-mail real pelo CPF
-        let authEmail = email; // Fallback se o usuário ainda digitar e-mail no campo de CPF
+        const trimmedIdentifier = loginIdentifier.trim();
+        let authEmail = '';
 
-        // Verifica se é um CPF
-        const rawCpf = cpf.replace(/\D/g, '');
-        if (rawCpf.length === 11) {
-          const { data: realEmail, error: rpcError } = await supabase.rpc('get_email_by_cpf', { p_cpf: cpf });
+        if (trimmedIdentifier.includes('@')) {
+          authEmail = trimmedIdentifier;
+        } else {
+          const rawCpf = trimmedIdentifier.replace(/\D/g, '');
+          if (rawCpf.length !== 11) {
+            throw new Error('Informe um CPF válido (11 dígitos) ou um e-mail válido.');
+          }
+          const { data: realEmail, error: rpcError } = await supabase.rpc('get_email_by_cpf', { p_cpf: trimmedIdentifier });
           if (rpcError) {
             throw new Error('Não foi possível encontrar a conta para este CPF.');
           }
           if (realEmail) authEmail = realEmail;
           else throw new Error('Conta não encontrada para este CPF.');
-        } else if (email) {
-          authEmail = email;
         }
 
+        resolvedAuthEmail = authEmail;
         const { error } = await supabase.auth.signInWithPassword({ email: authEmail, password });
         if (error) throw error;
 
@@ -208,61 +228,11 @@ export default function Login() {
       }
 
       // Signup flow
-      // 1. Upload Inicial (Supabase Storage) antes da criação do usuário
-      let docIdentidadeUrl: string | null = null;
-      let docResidenciaUrl: string | null = null;
+      // 1. Upload Inicial (bucket privado documentos-usuarios — armazena path interno, não getPublicUrl)
+      let docIdentidadePath: string | null = null;
+      let docResidenciaPath: string | null = null;
 
-      if (fileIdentidade) {
-        try {
-          const fileExt = fileIdentidade.name.split('.').pop()?.toLowerCase() || 'jpg';
-          const fileName = `cadastros/rg_${Date.now()}_${Math.random().toString(36).substring(2, 7)}.${fileExt}`;
-          const { error: uploadError } = await supabase.storage
-            .from('documentos-usuarios')
-            .upload(fileName, fileIdentidade, {
-              upsert: true,
-              contentType: fileIdentidade.type || undefined,
-            });
-
-          if (uploadError) {
-            console.warn('Upload inicial de identidade não concluído:', uploadError.message);
-          } else {
-            // 2. Geração da URL pública
-            const { data: pubData } = supabase.storage
-              .from('documentos-usuarios')
-              .getPublicUrl(fileName);
-            docIdentidadeUrl = pubData.publicUrl;
-          }
-        } catch (uploadErr) {
-          console.warn('Erro ao processar upload inicial de identidade:', uploadErr);
-        }
-      }
-
-      if (fileComprovante) {
-        try {
-          const fileExt = fileComprovante.name.split('.').pop()?.toLowerCase() || 'jpg';
-          const fileName = `cadastros/residencia_${Date.now()}_${Math.random().toString(36).substring(2, 7)}.${fileExt}`;
-          const { error: uploadError } = await supabase.storage
-            .from('documentos-usuarios')
-            .upload(fileName, fileComprovante, {
-              upsert: true,
-              contentType: fileComprovante.type || undefined,
-            });
-
-          if (uploadError) {
-            console.warn('Upload inicial de comprovante não concluído:', uploadError.message);
-          } else {
-            // 2. Geração da URL pública
-            const { data: pubData } = supabase.storage
-              .from('documentos-usuarios')
-              .getPublicUrl(fileName);
-            docResidenciaUrl = pubData.publicUrl;
-          }
-        } catch (uploadErr) {
-          console.warn('Erro ao processar upload inicial de comprovante:', uploadErr);
-        }
-      }
-
-      // 3. Criação do Usuário/Perfil com as URLs salvas no payload (metadados)
+      // 3. Criação do Usuário/Perfil
       const { data, error } = await supabase.auth.signUp({
         email,
         password,
@@ -282,8 +252,6 @@ export default function Login() {
             cep: cep.trim() || null,
             papel: 'solicitante' as const,
             nucleo_id: null,
-            documento_identidade_url: docIdentidadeUrl,
-            comprovante_residencia_url: docResidenciaUrl,
           },
         },
       });
@@ -301,67 +269,58 @@ export default function Login() {
 
       const createdUserId = data?.user?.id;
 
-      // 4. Se o usuário foi criado, executa fallback de upload usando o user.id (caso o storage exija auth)
-      if (createdUserId) {
-        if (!docIdentidadeUrl && fileIdentidade) {
+      // 4. Se houver sessão ativa após cadastro, realiza upload na pasta privada ${createdUserId}/ e salva path
+      if (createdUserId && data.session) {
+        if (fileIdentidade) {
           try {
             const fileExt = fileIdentidade.name.split('.').pop()?.toLowerCase() || 'jpg';
             const fileName = `${createdUserId}/rg_${Date.now()}.${fileExt}`;
             const { error: upErr } = await supabase.storage
               .from('documentos-usuarios')
-              .upload(fileName, fileIdentidade, { upsert: true });
+              .upload(fileName, fileIdentidade, { upsert: true, contentType: fileIdentidade.type || undefined });
 
             if (!upErr) {
-              const { data: pData } = supabase.storage
-                .from('documentos-usuarios')
-                .getPublicUrl(fileName);
-              docIdentidadeUrl = pData.publicUrl;
+              docIdentidadePath = fileName;
             }
           } catch (e) {
             console.warn('Tentativa de upload com user.id falhou:', e);
           }
         }
 
-        if (!docResidenciaUrl && fileComprovante) {
+        if (fileComprovante) {
           try {
             const fileExt = fileComprovante.name.split('.').pop()?.toLowerCase() || 'jpg';
             const fileName = `${createdUserId}/residencia_${Date.now()}.${fileExt}`;
             const { error: upErr } = await supabase.storage
               .from('documentos-usuarios')
-              .upload(fileName, fileComprovante, { upsert: true });
+              .upload(fileName, fileComprovante, { upsert: true, contentType: fileComprovante.type || undefined });
 
             if (!upErr) {
-              const { data: pData } = supabase.storage
-                .from('documentos-usuarios')
-                .getPublicUrl(fileName);
-              docResidenciaUrl = pData.publicUrl;
+              docResidenciaPath = fileName;
             }
           } catch (e) {
             console.warn('Tentativa de upload de comprovante com user.id falhou:', e);
           }
         }
 
-        // 5. UPDATE explícito na tabela usuarios para persistência imediata
-        if (docIdentidadeUrl || docResidenciaUrl) {
-          try {
-            await supabase
-              .from('usuarios')
-              .update({
-                documento_identidade_url: docIdentidadeUrl,
-                comprovante_residencia_url: docResidenciaUrl,
-              })
-              .eq('id', createdUserId);
-          } catch (updateErr) {
-            console.warn('Aviso: Update explícito em usuarios não concluído (aguardando confirmação de e-mail):', updateErr);
+        if (docIdentidadePath || docResidenciaPath) {
+          const { error: updateErr } = await supabase
+            .from('usuarios')
+            .update({
+              ...(docIdentidadePath ? { documento_identidade_url: docIdentidadePath, url_documento_foto: docIdentidadePath } : {}),
+              ...(docResidenciaPath ? { comprovante_residencia_url: docResidenciaPath, url_comprovante_residencia: docResidenciaPath } : {}),
+            } as never)
+            .eq('id', createdUserId);
+          if (updateErr) {
+            console.warn('Aviso ao vincular documentos ao perfil:', updateErr.message);
           }
         }
       }
 
-      // Aviso suave caso algum arquivo selecionado não tenha conseguido ser enviado
-      if ((fileIdentidade && !docIdentidadeUrl) || (fileComprovante && !docResidenciaUrl)) {
+      if ((fileIdentidade && !docIdentidadePath) || (fileComprovante && !docResidenciaPath)) {
         toast({
           title: 'Documentos pendentes',
-          description: 'Sua conta foi criada, mas não foi possível carregar os documentos anexados. Você poderá enviá-los posteriormente na plataforma.',
+          description: 'Sua conta foi criada. Após confirmar seu e-mail e acessar a plataforma, você poderá enviar seus documentos na área de solicitações.',
         });
       }
 
@@ -386,7 +345,7 @@ export default function Login() {
       const errMsg = description.toLowerCase();
 
       if (errMsg.includes('email not confirmed')) {
-        navigate(`/verificar-email?email=${encodeURIComponent(email)}`);
+        navigate(`/verificar-email?email=${encodeURIComponent(resolvedAuthEmail || email)}`);
         return;
       }
 
@@ -402,7 +361,7 @@ export default function Login() {
       ) {
         description = 'Este CPF ou E-mail já está cadastrado. Se você não confirmou seu e-mail, verifique sua caixa de entrada ou aguarde a limpeza automática.';
       } else if (errMsg.includes('invalid login credentials')) {
-        description = 'Credenciais inválidas. Verifique seu CPF e senha.';
+        description = 'Credenciais inválidas. Verifique seu CPF/e-mail e senha.';
       }
 
       toast({ variant: 'destructive', title, description });
@@ -459,7 +418,7 @@ export default function Login() {
                 ? 'Insira seu e-mail para receber um link de redefinição de senha'
                 : mode === 'signup'
                   ? 'Preencha seus dados para criar sua conta de solicitante'
-                  : 'Acesse o portal com seu CPF e senha'}
+                  : 'Acesse o portal com seu CPF ou e-mail e senha'}
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -469,14 +428,13 @@ export default function Login() {
               {mode === 'signin' && (
                 <div className="space-y-4">
                   <div className="space-y-2">
-                    <Label htmlFor="login_cpf">CPF</Label>
+                    <Label htmlFor="login_cpf">CPF ou E-mail</Label>
                     <Input
                       id="login_cpf"
                       required
-                      value={cpf}
-                      onChange={handleCpfChange}
-                      placeholder="000.000.000-00"
-                      maxLength={14}
+                      value={loginIdentifier}
+                      onChange={handleLoginIdentifierChange}
+                      placeholder="000.000.000-00 ou seu@email.com"
                     />
                   </div>
                   <div className="space-y-2">

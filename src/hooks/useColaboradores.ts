@@ -58,14 +58,18 @@ export function useVoluntariosQuery() {
   });
 }
 
-export function useAtivosColaboradoresQuery() {
+export function useAtivosColaboradoresQuery(nucleoId?: string | null) {
   return useQuery({
-    queryKey: COLABORADORES_ATIVOS_KEY,
+    queryKey: [...COLABORADORES_ATIVOS_KEY, nucleoId ?? 'all'],
     queryFn: async () => {
-      const { data, error } = await supabase
+      let q = supabase
         .from('colaboradores')
         .select('*')
         .eq('is_ativo', true);
+      if (nucleoId) {
+        q = q.eq('nucleo_id', nucleoId);
+      }
+      const { data, error } = await q;
       if (error) {
         console.error('[colaboradores_ativos] Erro ao buscar colaboradores ativos:', error);
         throw error;
@@ -105,7 +109,8 @@ export function useCreateColaborador() {
       const payload: ColaboradorInsert = {
         ...colaborador,
         id,
-        is_ativo: colaborador.is_ativo !== undefined ? colaborador.is_ativo : true,
+        // F-01: Novos cadastros públicos entram pendentes (is_ativo: false) para triagem
+        is_ativo: colaborador.is_ativo !== undefined ? colaborador.is_ativo : false,
       };
       
       // Se aceitou termo, registramos a data
@@ -113,19 +118,17 @@ export function useCreateColaborador() {
         payload.data_aceite_termo = new Date().toISOString();
       }
 
-      const { data, error } = await supabase
+      // Sem .select().single() para evitar erro 42501 em inserção pública anônima (F-01)
+      const { error } = await supabase
         .from('colaboradores')
-        .insert(payload)
-        .select()
-        .single();
+        .insert(payload);
       if (error) throw error;
-      return data;
+      return payload;
     },
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: COLABORADORES_KEY });
       void qc.invalidateQueries({ queryKey: COLABORADORES_ATIVOS_KEY });
-      void qc.invalidateQueries({ queryKey: ['colaboradores'] });
-      void qc.invalidateQueries({ queryKey: ['colaboradores_ativos'] });
+      void qc.invalidateQueries({ queryKey: ['voluntarios_pendentes_triagem'] });
     },
   });
 }

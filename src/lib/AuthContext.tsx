@@ -91,6 +91,11 @@ export const AuthProvider = ({ children }: AuthProviderProps) => {
     }
 
     setProfile(data);
+    if (data.aprovado === false) {
+      setAuthError({ type: 'user_pending_approval', email: userEmail });
+      return;
+    }
+
     setAuthError(null);
   }, []);
 
@@ -170,7 +175,7 @@ export const AuthProvider = ({ children }: AuthProviderProps) => {
     profile,
     role,
     nucleo_id,
-    isAuthenticated: !!session && !!profile,
+    isAuthenticated: !!session && !!profile && profile.aprovado !== false,
     isLoadingAuth,
     isLoadingPublicSettings: false,
     authChecked,

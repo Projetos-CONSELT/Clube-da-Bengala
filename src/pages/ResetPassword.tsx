@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '@/lib/supabase';
 import { Button } from '@/components/ui/button';
@@ -6,7 +6,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { useToast } from '@/components/ui/use-toast';
-import { Eye, EyeOff, ShieldAlert } from 'lucide-react';
+import { Eye, EyeOff, Loader2, ShieldAlert } from 'lucide-react';
 
 export default function ResetPassword() {
   const [password, setPassword] = useState('');
@@ -14,11 +14,45 @@ export default function ResetPassword() {
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [checkingSession, setCheckingSession] = useState(true);
+  const [hasValidSession, setHasValidSession] = useState(false);
   const { toast } = useToast();
   const navigate = useNavigate();
 
+  useEffect(() => {
+    let active = true;
+
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+      if (!active) return;
+      if (event === 'PASSWORD_RECOVERY' || (event === 'SIGNED_IN' && session)) {
+        setHasValidSession(true);
+        setCheckingSession(false);
+      }
+    });
+
+    supabase.auth.getSession().then(({ data: { session } }) => {
+      if (!active) return;
+      const hashHasRecovery = window.location.hash.includes('type=recovery') || window.location.search.includes('code=');
+      setHasValidSession(Boolean(session) || hashHasRecovery);
+      setCheckingSession(false);
+    });
+
+    return () => {
+      active = false;
+      subscription.unsubscribe();
+    };
+  }, []);
+
   const handleResetSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!hasValidSession) {
+      toast({
+        variant: 'destructive',
+        title: 'Sessão inválida',
+        description: 'Solicite um novo link de recuperação de senha na tela de login.',
+      });
+      return;
+    }
     if (password !== confirmPassword) {
       toast({
         variant: 'destructive',
@@ -48,6 +82,44 @@ export default function ResetPassword() {
       setLoading(false);
     }
   };
+
+  if (checkingSession) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-gradient-to-b from-slate-50 via-white to-slate-100 p-4">
+        <Loader2 className="h-8 w-8 animate-spin text-blue-600" />
+      </div>
+    );
+  }
+
+  if (!hasValidSession) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-gradient-to-b from-slate-50 via-white to-slate-100 p-4">
+        <Card className="w-full max-w-md shadow-xl border-slate-200/70 rounded-2xl">
+          <CardHeader>
+            <div className="flex items-center gap-2 mb-2">
+              <div className="p-2 bg-amber-100 rounded-lg text-amber-600">
+                <ShieldAlert className="w-5 h-5" />
+              </div>
+              <span className="text-xs text-slate-500 font-bold uppercase tracking-wider">Link expirado ou inválido</span>
+            </div>
+            <CardTitle className="text-xl font-bold text-slate-900">Sessão de recuperação não encontrada</CardTitle>
+            <CardDescription>
+              Para redefinir sua senha, acesse o link enviado para o seu e-mail ou solicite uma nova recuperação na tela de login.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <Button
+              type="button"
+              className="w-full rounded-xl bg-blue-600 hover:bg-blue-700 text-white"
+              onClick={() => navigate('/login', { replace: true })}
+            >
+              Voltar ao Login
+            </Button>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-gradient-to-b from-slate-50 via-white to-slate-100 p-4">

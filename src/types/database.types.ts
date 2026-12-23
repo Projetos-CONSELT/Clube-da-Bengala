@@ -195,6 +195,7 @@ export type Database = {
           id: string;
           nome_doador: string;
           cpf: string;
+          contato_doador: string | null;
           data_nascimento: string;
           item_doado: string;
           imagem_url: string;
@@ -206,6 +207,7 @@ export type Database = {
           id?: string;
           nome_doador: string;
           cpf: string;
+          contato_doador?: string | null;
           data_nascimento: string;
           item_doado: string;
           imagem_url: string;
@@ -217,6 +219,7 @@ export type Database = {
           id?: string;
           nome_doador?: string;
           cpf?: string;
+          contato_doador?: string | null;
           data_nascimento?: string;
           item_doado?: string;
           imagem_url?: string;
@@ -970,7 +973,8 @@ export type Database = {
           longitude: number | null;
           is_ativo: boolean;
           motivo_desativacao?: string | null;
-          created_at: string | null;
+          criado_em?: string | null;
+          created_at?: string | null;
         };
         Insert: {
           id?: string;
@@ -988,6 +992,7 @@ export type Database = {
           longitude?: number | null;
           is_ativo?: boolean;
           motivo_desativacao?: string | null;
+          criado_em?: string | null;
           created_at?: string | null;
         };
         Update: {
@@ -1006,6 +1011,7 @@ export type Database = {
           longitude?: number | null;
           is_ativo?: boolean;
           motivo_desativacao?: string | null;
+          criado_em?: string | null;
           created_at?: string | null;
         };
         Relationships: [];

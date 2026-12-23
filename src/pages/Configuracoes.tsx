@@ -86,10 +86,7 @@ export default function Configuracoes() {
   const [recibo, setRecibo] = useState(() => localStorage.getItem('recibo_template') || 'Recibo de empréstimo — Clube da Bengala');
   const [tipoForm, setTipoForm] = useState({ nome: '', descricao: '', limite_renovacoes: '3' });
 
-  // Estados Gateway (Centralizados)
-  const [gatewayProvider, setGatewayProvider] = useState('simulado');
-  const [gatewayApiKey, setGatewayApiKey] = useState('');
-  const [gatewayEnv, setGatewayEnv] = useState('sandbox');
+  // Estados Financeiros (Ressarcimento Manual oficial — F-16: sem gateway_api_key no client)
   const [gatewayDefaultVal, setGatewayDefaultVal] = useState('150');
 
   // Estados de Termos Legais
@@ -192,7 +189,7 @@ export default function Configuracoes() {
     try {
       const { data, error } = await supabase
         .from('configuracoes_financeiras')
-        .select('gateway_provider, gateway_api_key, gateway_environment, gateway_default_value, texto_padrao_recibo')
+        .select('gateway_default_value, texto_padrao_recibo')
         .eq('nucleo_id', selectedNucleusId)
         .maybeSingle();
 
@@ -200,9 +197,6 @@ export default function Configuracoes() {
         console.warn('[Configuracoes] Aviso no fetch financeiro:', error.message);
       }
       if (data) {
-        setGatewayProvider(data.gateway_provider || 'simulado');
-        setGatewayApiKey(data.gateway_api_key || '');
-        setGatewayEnv(data.gateway_environment || 'sandbox');
         setGatewayDefaultVal(data.gateway_default_value?.toString() || '150');
         if (data.texto_padrao_recibo) {
           setRecibo(data.texto_padrao_recibo);
@@ -317,15 +311,15 @@ export default function Configuracoes() {
               </p>
             </div>
             <a
-              href="/solicitacoes"
+              href="/Solicitacoes"
               onClick={(e) => {
                 e.preventDefault();
-                window.location.href = '/solicitacoes';
+                navigate('/Solicitacoes');
               }}
               className="bg-blue-600 hover:bg-blue-700 text-white font-medium px-6 py-2.5 rounded-xl gap-2 shadow-md shadow-blue-600/20 transition-all cursor-pointer inline-flex items-center"
             >
               <ArrowLeft className="w-4 h-4" />
-              Voltar à solicitações
+              Voltar às solicitações
             </a>
           </CardContent>
         </Card>
@@ -430,17 +424,10 @@ export default function Configuracoes() {
 
     try {
       const payloadParaSalvar: any = {
-        gateway_provider: gatewayProvider,
-        gateway_api_key: gatewayApiKey,
-        gateway_environment: gatewayEnv,
+        gateway_provider: 'manual',
         gateway_default_value: Number(gatewayDefaultVal) || 150,
         nucleo_id: selectedNucleusId,
       };
-
-      if (!payloadParaSalvar.id) {
-        delete payloadParaSalvar.id;
-      }
-      payloadParaSalvar.nucleo_id = selectedNucleusId;
 
       const { error } = await supabase
         .from('configuracoes_financeiras')
@@ -1115,46 +1102,11 @@ export default function Configuracoes() {
             </CardHeader>
             {currentUserRole === 'ceo' ? (
               <CardContent className="space-y-5 p-6">
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div className="space-y-2">
-                    <Label htmlFor="gatewayProvider">Provedor de Gateway</Label>
-                    <Select value={gatewayProvider} onValueChange={setGatewayProvider}>
-                      <SelectTrigger id="gatewayProvider" className="bg-white border-slate-200">
-                        <SelectValue placeholder="Selecione o gateway" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="simulado">Simulado (Ambiente de Testes)</SelectItem>
-                        <SelectItem value="asaas">Asaas (Boleto/Pix)</SelectItem>
-                        <SelectItem value="iugu">Iugu (Boleto/Pix)</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-
-                  <div className="space-y-2">
-                    <Label htmlFor="gatewayEnv">Ambiente do Provedor</Label>
-                    <Select value={gatewayEnv} onValueChange={setGatewayEnv} disabled={gatewayProvider === 'simulado'}>
-                      <SelectTrigger id="gatewayEnv" className="bg-white border-slate-200">
-                        <SelectValue placeholder="Selecione o ambiente" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="sandbox">Sandbox / Homologação (Testes)</SelectItem>
-                        <SelectItem value="producao">Produção (Real)</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                </div>
-
-                <div className="space-y-2">
-                  <Label htmlFor="gatewayApiKey">Chave de API / Token do Provedor</Label>
-                  <Input
-                    id="gatewayApiKey"
-                    type="password"
-                    disabled={gatewayProvider === 'simulado'}
-                    placeholder={gatewayProvider === 'simulado' ? 'Não é necessário chave para o gateway simulado' : 'Digite a chave secreta de API...'}
-                    value={gatewayApiKey}
-                    onChange={(e) => setGatewayApiKey(e.target.value)}
-                    className="bg-white border-slate-200"
-                  />
+                <div className="p-4 rounded-xl bg-blue-50/70 border border-blue-200 text-xs text-blue-900 space-y-1">
+                  <p className="font-semibold">Ressarcimento Manual (Fluxo Oficial)</p>
+                  <p>
+                    As cobranças de ressarcimento são emitidas e baixadas manualmente pela gestão do núcleo. Por segurança, chaves de API de gateways externos não são armazenadas nem manipuladas pelo navegador.
+                  </p>
                 </div>
 
                 <div className="space-y-2">

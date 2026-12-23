@@ -16,6 +16,8 @@ import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
 import { useToast } from '@/components/ui/use-toast';
 import { useAuth } from '@/lib/AuthContext';
+import { supabase } from '@/lib/supabase';
+import { createAuditLog } from '@/lib/audit';
 import {
   useSolicitacoesQuery,
   useTiposEquipamentoQuery,
@@ -25,17 +27,27 @@ import {
 } from '@/hooks/useSolicitacoes';
 import { getStatusSolicitacaoUi, isBackOfficeRole, parseCaracteristicasSolicitadas, type SolicitacaoComRelacoes } from '@/types/domain';
 import type { TipoEquipamento } from '@/types/database.types';
-import moment from 'moment';
-import 'moment/locale/pt-br';
 
-moment.locale('pt-br');
+function formatRelativePtBr(dateInput?: string | null): string {
+  if (!dateInput) return 'data desconhecida';
+  const date = new Date(dateInput);
+  if (Number.isNaN(date.getTime())) return 'data desconhecida';
+  const diffMs = Date.now() - date.getTime();
+  const diffMin = Math.floor(diffMs / 60000);
+  if (diffMin < 1) return 'agora mesmo';
+  if (diffMin < 60) return `há ${diffMin} min`;
+  const diffHours = Math.floor(diffMin / 60);
+  if (diffHours < 24) return `há ${diffHours} hora${diffHours > 1 ? 's' : ''}`;
+  const diffDays = Math.floor(diffHours / 24);
+  if (diffDays < 30) return `há ${diffDays} dia${diffDays > 1 ? 's' : ''}`;
+  const diffMonths = Math.floor(diffDays / 30);
+  if (diffMonths < 12) return `há ${diffMonths} ${diffMonths > 1 ? 'meses' : 'mês'}`;
+  const diffYears = Math.floor(diffMonths / 12);
+  return `há ${diffYears} ano${diffYears > 1 ? 's' : ''}`;
+}
 
 function pickName(sol: SolicitacaoComRelacoes) {
   return sol.solicitante?.nome_completo || sol.solicitante?.email || 'Solicitante';
-}
-
-function pickTipo(sol: SolicitacaoComRelacoes) {
-  return sol.tipo?.nome || '—';
 }
 
 export default function Fila() {
@@ -49,6 +61,9 @@ export default function Fila() {
   const [liberarOpen, setLiberarOpen] = useState(false);
   const [selected, setSelected] = useState<SolicitacaoComRelacoes | null>(null);
   const [observacao, setObservacao] = useState('');
+  const [equipamentoReservadoId, setEquipamentoReservadoId] = useState('');
+  const [dataLimiteRetirada, setDataLimiteRetirada] = useState('');
+  const [liberando, setLiberando] = useState(false);
 
   const solicitacoesQuery = useSolicitacoesQuery({ statuses: FILA_STATUSES });
   const tiposQuery = useTiposEquipamentoQuery();
@@ -92,28 +107,85 @@ export default function Fila() {
   const openLiberar = (sol: SolicitacaoComRelacoes) => {
     setSelected(sol);
     setObservacao('');
+    const disponiveisDoTipo = equipamentos.filter(
+      (e) => e.tipo_id === sol.tipo_equipamento_id && e.status === 'disponivel'
+    );
+    setEquipamentoReservadoId(sol.equipamento_reservado_id || disponiveisDoTipo[0]?.id || '');
+    const defaultPrazo = new Date();
+    defaultPrazo.setDate(defaultPrazo.getDate() + 7);
+    setDataLimiteRetirada(
+      sol.prazo_limite_retirada
+        ? String(sol.prazo_limite_retirada).slice(0, 10)
+        : defaultPrazo.toISOString().slice(0, 10)
+    );
     setLiberarOpen(true);
   };
 
-  const handleLiberar = () => {
+  const handleLiberar = async () => {
     if (!selected) return;
-    updateMutation.mutate(
-      {
+    if (!equipamentoReservadoId) {
+      toast({
+        variant: 'destructive',
+        title: 'Selecione o equipamento',
+        description: 'É obrigatório vincular e reservar um equipamento disponível antes de liberar para retirada.',
+      });
+      return;
+    }
+    if (!dataLimiteRetirada) {
+      toast({
+        variant: 'destructive',
+        title: 'Informe o prazo limite',
+        description: 'Defina a data limite para retirada do equipamento.',
+      });
+      return;
+    }
+
+    setLiberando(true);
+    try {
+      // 1. Reserva o equipamento selecionado no estoque
+      const { error: eqErr } = await supabase
+        .from('equipamentos')
+        .update({ status: 'reservado' })
+        .eq('id', equipamentoReservadoId)
+        .eq('status', 'disponivel');
+      if (eqErr) throw eqErr;
+
+      // 2. Atualiza a solicitação preservando motivo_solicitacao (F-13)
+      await updateMutation.mutateAsync({
         id: selected.id,
         patch: {
           status: 'aguardando_retirada',
-          motivo_solicitacao: observacao || null,
+          equipamento_reservado_id: equipamentoReservadoId,
+          prazo_limite_retirada: `${dataLimiteRetirada}T23:59:59`,
         },
-      },
-      {
-        onSuccess: () => {
-          toast({ title: 'Solicitação liberada para retirada' });
-          setLiberarOpen(false);
-        },
-        onError: (err) =>
-          toast({ variant: 'destructive', title: 'Erro ao liberar', description: err.message }),
+      });
+
+      if (observacao.trim()) {
+        await createAuditLog({
+          requestId: selected.id,
+          actionType: 'STATUS_CHANGED',
+          details: {
+            from_status: selected.status,
+            to_status: 'aguardando_retirada',
+            equipamento_reservado_id: equipamentoReservadoId,
+            prazo_limite_retirada: dataLimiteRetirada,
+            motivo: observacao.trim(),
+          },
+        });
       }
-    );
+
+      toast({ title: 'Equipamento reservado e solicitação liberada para retirada' });
+      void equipamentosQuery.refetch();
+      setLiberarOpen(false);
+    } catch (err: any) {
+      toast({
+        variant: 'destructive',
+        title: 'Erro ao liberar',
+        description: err?.message || 'Não foi possível concluir a liberação.',
+      });
+    } finally {
+      setLiberando(false);
+    }
   };
 
   const handleAvancarTriagem = (sol: SolicitacaoComRelacoes) => {
@@ -167,7 +239,7 @@ export default function Fila() {
           </p>
         </div>
         <div className="flex flex-wrap gap-3">
-          <Select value={ordenacao} onValueChange={(val: 'antigos' | 'recentes') => setOrdenacao(val)}>
+          <Select value={ordenacao} onValueChange={(val: string) => setOrdenacao(val === 'recentes' ? 'recentes' : 'antigos')}>
             <SelectTrigger className="w-56">
               <Filter className="w-4 h-4 mr-2" />
               <SelectValue placeholder="Ordenar por" />
@@ -210,7 +282,7 @@ export default function Fila() {
         </div>
       </div>
 
-      {tiposFiltrados.length === 0 || totalNaFila === 0 ? (
+      {tiposFiltrados.every((f) => f.itens.length === 0) || totalNaFila === 0 ? (
         <Card>
           <CardContent className="py-16 text-center text-slate-500">
             <Clock className="w-12 h-12 mx-auto mb-3 opacity-30" />
@@ -294,7 +366,7 @@ export default function Fila() {
                             <p className="text-xs text-slate-500 mt-0.5">
                               #{item.protocolo || item.id.slice(0, 8)} •{' '}
                               <Calendar className="inline w-3 h-3" />{' '}
-                              {moment(item.created_at).fromNow()}
+                              {formatRelativePtBr(item.created_at)}
                             </p>
                             {(() => {
                               const caracts = parseCaracteristicasSolicitadas(item.caracteristicas_solicitadas);
@@ -364,26 +436,53 @@ export default function Fila() {
           <div className="py-4 space-y-4">
             <div className="p-4 bg-emerald-50 border border-emerald-200 rounded-lg text-emerald-800 text-sm">
               <CheckCircle className="w-4 h-4 inline mr-2" />
-              O status será alterado para <strong>aguardando_retirada</strong>.
+              O equipamento selecionado será reservado e o status alterado para <strong>Aguardando Retirada</strong>.
             </div>
-            <div>
-              <Label>Observação (opcional)</Label>
+            <div className="space-y-1.5">
+              <Label>Equipamento para Reserva *</Label>
+              <Select value={equipamentoReservadoId} onValueChange={setEquipamentoReservadoId}>
+                <SelectTrigger>
+                  <SelectValue placeholder="Selecione um equipamento disponível" />
+                </SelectTrigger>
+                <SelectContent>
+                  {equipamentos
+                    .filter((e) => selected && e.tipo_id === selected.tipo_equipamento_id && e.status === 'disponivel')
+                    .map((eq) => (
+                      <SelectItem key={eq.id} value={eq.id}>
+                        {eq.codigo_patrimonio} ({eq.estado_conservacao || 'Bom'})
+                      </SelectItem>
+                    ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="fila-prazo-retirada">Prazo Limite para Retirada *</Label>
+              <input
+                id="fila-prazo-retirada"
+                type="date"
+                value={dataLimiteRetirada}
+                onChange={(e) => setDataLimiteRetirada(e.target.value)}
+                className="flex h-9 w-full rounded-md border border-slate-200 bg-white px-3 py-1 text-sm shadow-xs"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label>Observação de Atendimento (opcional)</Label>
               <Textarea
                 value={observacao}
                 onChange={(e) => setObservacao(e.target.value)}
-                placeholder="Informações adicionais para o responsável..."
+                placeholder="Informações adicionais para o responsável (não sobrescreve o motivo do pedido)..."
               />
             </div>
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setLiberarOpen(false)}>Cancelar</Button>
+            <Button variant="outline" onClick={() => setLiberarOpen(false)} disabled={liberando}>Cancelar</Button>
             <Button
-              onClick={handleLiberar}
-              disabled={updateMutation.isPending}
+              onClick={() => void handleLiberar()}
+              disabled={liberando || updateMutation.isPending || !equipamentoReservadoId || !dataLimiteRetirada}
               className="bg-emerald-600 hover:bg-emerald-700"
             >
-              {updateMutation.isPending && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
-              Confirmar Liberação
+              {(liberando || updateMutation.isPending) && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
+              Confirmar Reserva e Liberação
             </Button>
           </DialogFooter>
         </DialogContent>

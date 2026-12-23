@@ -82,7 +82,7 @@ const navigation: NavItem[] = [
   { name: 'Notificações', href: 'Notificacoes', icon: Send, group: 'Comunicação' },
   { name: 'Relatórios', href: 'Relatorios', icon: BarChart3, group: 'Gestão', backOfficeOnly: true, managerOnly: true },
   { name: 'Painel Admin', href: 'AdminPanel', icon: Shield, group: 'Gestão', backOfficeOnly: true, gerenteOnly: true },
-  { name: 'Configurações', href: 'Configuracoes', icon: Settings, group: 'Gestão', backOfficeOnly: true },
+  { name: 'Configurações', href: 'Configuracoes', icon: Settings, group: 'Gestão', backOfficeOnly: true, managerOnly: true },
 ];
 
 const roleBadgeStyles: Record<string, string> = {
@@ -432,7 +432,11 @@ export default function Layout({ children, currentPageName }: LayoutProps) {
               </Button>
               <div className="flex flex-col">
                 <h2 className="text-lg font-semibold text-slate-800 leading-tight">
-                  {navigation.find((n) => n.href === currentPageName)?.name || 'Painel'}
+                  {navigation.find(
+                    (n) =>
+                      n.href === currentPageName ||
+                      (n.href === 'triagem' && (currentPageName === 'TriagemNucleo' || currentPageName === 'triagem'))
+                  )?.name || 'Painel'}
                 </h2>
                 {isCeo && selectedNucleusName && (
                   <span className="text-xs font-medium text-blue-600 flex items-center gap-1 mt-0.5">
@@ -550,7 +554,7 @@ export default function Layout({ children, currentPageName }: LayoutProps) {
                       <DropdownMenuSeparator />
                     </>
                   )}
-                  {isBackOfficeRole(role) && (
+                  {(role === 'gerente' || role === 'ceo') && (
                     <>
                       <DropdownMenuItem asChild>
                         <Link to={createPageUrl('Configuracoes')} className="cursor-pointer">

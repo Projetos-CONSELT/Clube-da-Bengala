@@ -4,22 +4,29 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useToast } from '@/components/ui/use-toast';
 import { Heart, UploadCloud, CheckCircle2 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { useCreateDoacaoPendente } from '@/hooks/useDoacoesPendentes';
+import { useNucleosQuery } from '@/hooks/useNucleos';
 import { ImagePreview } from '@/components/ImagePreview';
+
+const SEDE_NUCLEO_ID = '00000000-0000-0000-0000-000000000000';
 
 export default function QueroDoar() {
   const { toast } = useToast();
   const createMut = useCreateDoacaoPendente();
+  const { data: nucleos = [] } = useNucleosQuery(false);
   const [loading, setLoading] = useState(false);
   const [success, setSuccess] = useState(false);
   
   const [form, setForm] = useState({
     nome_doador: '',
     cpf: '',
+    contato_doador: '',
     data_nascimento: '',
+    nucleo_id: '',
     item_doado: '',
   });
   const [imageFile, setImageFile] = useState<File | null>(null);
@@ -60,6 +67,14 @@ export default function QueroDoar() {
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (form.cpf.replace(/\D/g, '').length !== 11) {
+      toast({ variant: 'destructive', title: 'CPF inválido', description: 'Informe os 11 dígitos do CPF.' });
+      return;
+    }
+    if (!form.contato_doador.trim()) {
+      toast({ variant: 'destructive', title: 'Contato obrigatório', description: 'Informe um WhatsApp ou e-mail para nossa equipe entrar em contato.' });
+      return;
+    }
     if (!imageFile) {
       toast({ variant: 'destructive', title: 'Erro', description: 'Por favor, anexe uma imagem do item.' });
       return;
@@ -69,10 +84,12 @@ export default function QueroDoar() {
     try {
       const imagem_url = await uploadImage(imageFile);
       await createMut.mutateAsync({
-        nome_doador: form.nome_doador,
+        nome_doador: form.nome_doador.trim(),
         cpf: form.cpf,
+        contato_doador: form.contato_doador.trim(),
         data_nascimento: form.data_nascimento,
-        item_doado: form.item_doado,
+        item_doado: form.item_doado.trim(),
+        nucleo_id: form.nucleo_id || SEDE_NUCLEO_ID,
         imagem_url,
       });
 
@@ -159,6 +176,37 @@ export default function QueroDoar() {
                       value={form.data_nascimento}
                       onChange={(e) => setForm({ ...form, data_nascimento: e.target.value })}
                     />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="space-y-2">
+                    <Label htmlFor="contato_doador">WhatsApp ou E-mail de contato *</Label>
+                    <Input
+                      id="contato_doador"
+                      required
+                      value={form.contato_doador}
+                      onChange={(e) => setForm({ ...form, contato_doador: e.target.value })}
+                      placeholder="(00) 00000-0000 ou seu@email.com"
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="nucleo_id">Núcleo de destino</Label>
+                    <Select
+                      value={form.nucleo_id || SEDE_NUCLEO_ID}
+                      onValueChange={(v) => setForm({ ...form, nucleo_id: v })}
+                    >
+                      <SelectTrigger id="nucleo_id">
+                        <SelectValue placeholder="Selecione o núcleo" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {nucleos.map((n) => (
+                          <SelectItem key={n.id} value={n.id}>
+                            {n.nome}{n.cidade ? ` — ${n.cidade}/${n.estado || ''}` : ''}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
                   </div>
                 </div>
 

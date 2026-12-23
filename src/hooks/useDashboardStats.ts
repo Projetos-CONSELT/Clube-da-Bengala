@@ -36,17 +36,19 @@ export function useDashboardStats() {
     enabled: isAuthenticated && isBackOfficeRole(role),
     queryFn: async (): Promise<DashboardStats> => {
       let qUsuarios = supabase.from('usuarios').select('id, is_inadimplente, nucleo_id');
-      let qBeneficiarios = supabase.from('beneficiarios').select('id');
+      let qBeneficiarios = supabase.from('beneficiarios').select('id, nucleo_id');
       let qEquipamentos = supabase.from('equipamentos').select('id, status, nucleo_id');
       let qSolicitacoes = supabase.from('solicitacoes').select('id, status, valor_boleto_ressarcimento, pagamento_ressarcimento_realizado, nucleo_id');
       let qEmprestimos = supabase.from('emprestimos').select('id, data_prevista_devolucao, data_devolucao_realizada, nucleo_id');
-      let qRecibos = supabase.from('recibos_pagamento').select('solicitacao_id, valor_pago');
+      let qRecibos = supabase.from('recibos_pagamento').select('solicitacao_id, valor_pago, solicitacao:solicitacoes!inner(nucleo_id)');
 
       if (selectedNucleusId) {
         qUsuarios = qUsuarios.eq('nucleo_id', selectedNucleusId);
+        qBeneficiarios = qBeneficiarios.eq('nucleo_id', selectedNucleusId);
         qEquipamentos = qEquipamentos.eq('nucleo_id', selectedNucleusId);
         qSolicitacoes = qSolicitacoes.eq('nucleo_id', selectedNucleusId);
         qEmprestimos = qEmprestimos.eq('nucleo_id', selectedNucleusId);
+        qRecibos = qRecibos.eq('solicitacao.nucleo_id', selectedNucleusId);
       }
 
       const [usuarios, beneficiarios, equipamentos, solicitacoes, emprestimos, recibos] = await Promise.all([
@@ -96,7 +98,7 @@ export function useDashboardStats() {
       });
 
       sol.forEach((s) => {
-        const valor = Number(s.valor_boleto_ressarcimento) || (['em_cobranca', 'inadimplente'].includes(s.status) ? 150 : 0);
+        const valor = Number(s.valor_boleto_ressarcimento) || 0;
         if (valor <= 0) return;
         
         const isPago = Boolean(s.pagamento_ressarcimento_realizado) || s.status === 'encerrada';

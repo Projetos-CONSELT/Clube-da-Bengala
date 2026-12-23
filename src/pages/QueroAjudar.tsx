@@ -101,7 +101,13 @@ export default function QueroAjudar() {
           .maybeSingle();
         
         if (data && data.valor) {
-          setTermoUrl(data.valor);
+          const rawVal = data.valor as unknown;
+          if (typeof rawVal === 'string') {
+            setTermoUrl(rawVal);
+          } else if (rawVal && typeof rawVal === 'object' && 'url' in (rawVal as Record<string, unknown>)) {
+            const urlVal = (rawVal as Record<string, unknown>).url;
+            if (typeof urlVal === 'string') setTermoUrl(urlVal);
+          }
         }
       } catch (err) {
         console.error("Erro ao buscar URL do termo", err);
@@ -151,8 +157,8 @@ export default function QueroAjudar() {
             
             // Calcula distâncias
             const allNucleos = nucleosQuery.data || [];
-            const formatados: Nucleo[] = allNucleos.map((n: any) => {
-              const addr = n.endereco || [n.logradouro || n.rua, n.numero, n.bairro, n.cidade, n.estado].filter(Boolean).join(', ');
+            const formatados: Nucleo[] = allNucleos.map((n) => {
+              const addr = n.endereco || [n.rua, n.numero, n.bairro, n.cidade, n.estado].filter(Boolean).join(', ');
               return {
                 id: n.id,
                 nome: n.nome,
@@ -230,7 +236,7 @@ export default function QueroAjudar() {
         aceitou_termo: data.aceitou_termo,
         latitude: lat,
         longitude: lng,
-        is_ativo: true,
+        is_ativo: false,
       },
       {
         onSuccess: () => {
@@ -260,7 +266,7 @@ export default function QueroAjudar() {
               Muito obrigado por querer ajudar o Clube da Bengala. Nossa equipe analisará seu cadastro e entrará em contato em breve pelo WhatsApp informado.
             </p>
             <p className="text-sm font-semibold text-blue-600 bg-blue-50 p-3 rounded-lg border border-blue-100">
-              Cadastro concluído! Seu Ponto de Arrecadação já está ativo e visível no mapa de doações.
+              Seu cadastro foi enviado para a triagem do núcleo selecionado e ficará ativo após aprovação da equipe.
             </p>
             <div className="pt-4">
               <Button onClick={() => navigate('/login')} className="w-full bg-slate-900 hover:bg-slate-800">
@@ -423,7 +429,7 @@ export default function QueroAjudar() {
                       nucleos={nucleosProximos.length > 0 ? nucleosProximos : (nucleosQuery.data?.map(n => ({
                         id: n.id,
                         nome: n.nome,
-                        endereco: n.endereco || [n.logradouro || n.rua, n.numero, n.bairro, n.cidade, n.estado].filter(Boolean).join(', '),
+                        endereco: n.endereco || [n.rua, n.numero, n.bairro, n.cidade, n.estado].filter(Boolean).join(', '),
                         latitude: Number(n.latitude) || 0,
                         longitude: Number(n.longitude) || 0,
                         distancia_km: 0

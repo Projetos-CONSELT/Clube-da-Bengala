@@ -22,7 +22,7 @@ export default function ProtectedRoute({
   unauthenticatedElement,
   allowedRoles,
 }: ProtectedRouteProps) {
-  const { isAuthenticated, isLoadingAuth, authChecked, authError, role, checkUserAuth } = useAuth();
+  const { isAuthenticated, isLoadingAuth, authChecked, authError, role, checkUserAuth, logout } = useAuth();
 
   useEffect(() => {
     if (!authChecked && !isLoadingAuth) {
@@ -36,6 +36,28 @@ export default function ProtectedRoute({
 
   if (authError?.type === 'user_not_registered') {
     return <UserNotRegisteredError />;
+  }
+
+  if (authError?.type === 'user_pending_approval') {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-slate-50 p-4">
+        <div className="max-w-md w-full bg-white border border-amber-200 rounded-2xl shadow-lg p-8 text-center space-y-4">
+          <h2 className="text-xl font-bold text-slate-900">Cadastro aguardando aprovação</h2>
+          <p className="text-sm text-slate-600">
+            Sua conta ainda está pendente de liberação pela equipe do Clube da Bengala. Assim que aprovada, você poderá acessar a plataforma.
+          </p>
+          <button
+            type="button"
+            onClick={() => {
+              void logout().then(() => window.location.assign('/login'));
+            }}
+            className="inline-flex items-center justify-center rounded-xl bg-slate-900 px-5 py-2.5 text-sm font-medium text-white hover:bg-slate-800"
+          >
+            Sair e voltar ao login
+          </button>
+        </div>
+      </div>
+    );
   }
 
   if (!isAuthenticated) {

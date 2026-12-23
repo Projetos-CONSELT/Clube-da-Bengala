@@ -16,9 +16,20 @@ import { Heart, Plus, MapPin, Phone, Navigation, Building2, ExternalLink, Check,
 import Map, { Marker, NavigationControl, Popup } from 'react-map-gl';
 import 'mapbox-gl/dist/mapbox-gl.css';
 import { useAtivosColaboradoresQuery } from '@/hooks/useColaboradores';
+import { useCeoContext } from '@/lib/CeoContext';
+
+const formatDateOnlyPtBr = (dateStr?: string | null) => {
+  if (!dateStr) return 'Não informada';
+  const normalized = dateStr.includes('T') ? dateStr : `${dateStr}T12:00:00`;
+  const parsed = new Date(normalized);
+  return isNaN(parsed.getTime()) ? dateStr : parsed.toLocaleDateString('pt-BR');
+};
+
+const isDoacaoAprovada = (status?: string | null) => status === 'aprovada' || status === 'aprovado';
 
 export default function Doacoes() {
   const { toast } = useToast();
+  const { selectedNucleusId } = useCeoContext();
   const usuariosQuery = useUsuariosQuery();
   const tiposQuery = useTiposEquipamentoQuery();
   const createMut = useCreateEquipamento();
@@ -34,9 +45,10 @@ export default function Doacoes() {
 
   // State para preencher o formulário a partir de uma doação pendente
   const preencherFormularioDoacao = (doacao: any) => {
+    const contatoLinha = doacao.contato_doador ? `\nContato: ${doacao.contato_doador}` : '';
     setForm(prev => ({
       ...prev,
-      observacoes: `Doação via site.\nItem: ${doacao.item_doado}\nDoador: ${doacao.nome_doador}\nCPF: ${doacao.cpf}\nNascimento: ${doacao.data_nascimento}`,
+      observacoes: `Doação via site.\nItem: ${doacao.item_doado}\nDoador: ${doacao.nome_doador}${contatoLinha}\nCPF: ${doacao.cpf}\nNascimento: ${formatDateOnlyPtBr(doacao.data_nascimento)}`,
     }));
     window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
     toast({
@@ -45,7 +57,7 @@ export default function Doacoes() {
     });
   };
 
-  const handleStatusDoacao = async (id: string, status: 'aprovado' | 'rejeitado') => {
+  const handleStatusDoacao = async (id: string, status: 'aprovada' | 'rejeitada') => {
     try {
       await updateDoacaoMut.mutateAsync({ id, status });
       toast({ title: `Doação marcada como ${status}` });
@@ -54,7 +66,7 @@ export default function Doacoes() {
     }
   };
 
-  const { data: pasAtivos, isLoading: isLoadingPas } = useAtivosColaboradoresQuery();
+  const { data: pasAtivos, isLoading: isLoadingPas } = useAtivosColaboradoresQuery(selectedNucleusId);
   const token = import.meta.env.VITE_MAPBOX_ACCESS_TOKEN;
   const [mapError, setMapError] = useState(false);
   const [selectedPa, setSelectedPa] = useState<any>(null);
@@ -167,11 +179,15 @@ export default function Doacoes() {
           <CardContent className="p-0">
             {doacoesPendentesQuery.isLoading ? (
               <div className="p-6 text-center text-slate-500">Carregando doações...</div>
+            ) : doacoesPendentesQuery.error ? (
+              <div className="p-6 text-center text-red-600 text-sm">
+                Erro ao carregar doações: {doacoesPendentesQuery.error instanceof Error ? doacoesPendentesQuery.error.message : 'Tente novamente.'}
+              </div>
             ) : doacoesPendentesQuery.data?.length === 0 ? (
               <div className="p-6 text-center text-slate-500">Nenhuma doação pendente no momento.</div>
             ) : (
               <div className="divide-y divide-slate-100">
-                {doacoesPendentesQuery.data?.map((doacao) => (
+                {doacoesPendentesQuery.data?.map((doacao: any) => (
                   <div key={doacao.id} className="p-4 flex flex-col md:flex-row gap-6 items-start hover:bg-slate-50 transition-colors">
                     <div className="w-full md:w-48 h-32 bg-slate-100 rounded-lg overflow-hidden shrink-0 border">
                       <a href={doacao.imagem_url} target="_blank" rel="noreferrer" title="Ver imagem ampliada">
@@ -188,10 +204,13 @@ export default function Doacoes() {
                         <div>
                           <h3 className="font-bold text-lg text-slate-900">{doacao.item_doado}</h3>
                           <p className="text-sm text-slate-500">Enviado por: {doacao.nome_doador} (CPF: {doacao.cpf})</p>
-                          <p className="text-xs text-slate-400">Nascimento: {new Date(doacao.data_nascimento).toLocaleDateString('pt-BR')}</p>
+                          {doacao.contato_doador && (
+                            <p className="text-xs text-slate-600 font-medium">Contato: {doacao.contato_doador}</p>
+                          )}
+                          <p className="text-xs text-slate-400">Nascimento: {formatDateOnlyPtBr(doacao.data_nascimento)}</p>
                         </div>
-                        <Badge variant={doacao.status === 'pendente' ? 'secondary' : doacao.status === 'aprovado' ? 'default' : 'destructive'}>
-                          {doacao.status.toUpperCase()}
+                        <Badge variant={doacao.status === 'pendente' ? 'secondary' : isDoacaoAprovada(doacao.status) ? 'default' : 'destructive'}>
+                          {isDoacaoAprovada(doacao.status) ? 'APROVADA' : doacao.status === 'pendente' ? 'PENDENTE' : 'REJEITADA'}
                         </Badge>
                       </div>
 
@@ -202,7 +221,7 @@ export default function Doacoes() {
                             variant="outline"
                             className="text-green-600 border-green-200 hover:bg-green-50"
                             onClick={() => {
-                              handleStatusDoacao(doacao.id, 'aprovado');
+                              handleStatusDoacao(doacao.id, 'aprovada');
                               preencherFormularioDoacao(doacao);
                             }}
                           >
@@ -212,7 +231,7 @@ export default function Doacoes() {
                             size="sm"
                             variant="outline"
                             className="text-red-600 border-red-200 hover:bg-red-50"
-                            onClick={() => handleStatusDoacao(doacao.id, 'rejeitado')}
+                            onClick={() => handleStatusDoacao(doacao.id, 'rejeitada')}
                           >
                             <X className="w-4 h-4 mr-1" /> Rejeitar
                           </Button>
@@ -330,7 +349,7 @@ export default function Doacoes() {
                               <Button
                                 size="sm"
                                 className="w-full bg-green-600 hover:bg-green-700 mt-2 text-xs h-8 gap-1.5 text-white"
-                                onClick={() => window.open(`https://wa.me/55${selectedPa.whatsapp}`, '_blank')}
+                                onClick={() => window.open(`https://wa.me/55${String(selectedPa.whatsapp).replace(/\D/g, '')}`, '_blank')}
                               >
                                 <Phone className="w-3.5 h-3.5" /> Chamar no WhatsApp
                               </Button>
@@ -407,7 +426,7 @@ export default function Doacoes() {
                               className="h-7 text-xs px-2.5 border-green-200 text-green-700 hover:bg-green-50 hover:text-green-800 gap-1"
                               onClick={(e: React.MouseEvent) => {
                                 e.stopPropagation();
-                                window.open(`https://wa.me/55${pa.whatsapp}`, '_blank');
+                                window.open(`https://wa.me/55${String(pa.whatsapp).replace(/\D/g, '')}`, '_blank');
                               }}
                             >
                               <Phone className="w-3 h-3" /> WhatsApp

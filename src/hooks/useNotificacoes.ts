@@ -158,12 +158,22 @@ export function useNotificacoesComBadges() {
   const { data: solicitacoesData = [], isLoading: isLoadingSol } = useSolicitacoesQuery();
 
   const localStorageKey = `notif_last_seen_${user?.id || 'guest'}`;
+  const readIdsKey = `notif_read_ids_${user?.id || 'guest'}`;
   const [lastSeenTime, setLastSeenTime] = useState<number>(() => {
     const saved = localStorage.getItem(localStorageKey);
     return saved ? Number(saved) : 0;
   });
+  const [readIds, setReadIds] = useState<string[]>(() => {
+    try {
+      const saved = localStorage.getItem(readIdsKey);
+      return saved ? (JSON.parse(saved) as string[]) : [];
+    } catch {
+      return [];
+    }
+  });
 
   const alteracoesList = useMemo(() => {
+    const readSet = new Set(readIds);
     const items: Array<{
       id: string;
       protocolo: string;
@@ -172,6 +182,7 @@ export function useNotificacoesComBadges() {
       dataFormatted: string;
       timestamp: number;
       lido: boolean;
+      isDbNotification: boolean;
     }> = [];
 
     // 1. Adiciona notificações formais da tabela
@@ -189,13 +200,14 @@ export function useNotificacoesComBadges() {
           minute: '2-digit',
         }),
         timestamp: ts,
-        lido: n.lido || ts <= lastSeenTime,
+        lido: n.lido || readSet.has(n.id) || ts <= lastSeenTime,
+        isDbNotification: true,
       });
     });
 
     // 2. Adiciona dados das solicitações/triagens alteradas
     solicitacoesData.forEach((sol) => {
-      const ts = sol.updated_at ? new Date(sol.updated_at).getTime() : new Date(sol.created_at).getTime();
+      const ts = sol.updated_at ? new Date(sol.updated_at).getTime() : new Date(sol.created_at || 0).getTime();
       const statusUi = getStatusSolicitacaoUi(sol.status);
       const itemId = `sol-update-${sol.id}-${sol.status}`;
 
@@ -227,15 +239,38 @@ export function useNotificacoesComBadges() {
             minute: '2-digit',
           }),
           timestamp: ts,
-          lido: ts <= lastSeenTime,
+          lido: readSet.has(itemId) || ts <= lastSeenTime,
+          isDbNotification: false,
         });
       }
     });
 
     return items.sort((a, b) => b.timestamp - a.timestamp);
-  }, [notificacoesData, solicitacoesData, lastSeenTime]);
+  }, [notificacoesData, solicitacoesData, lastSeenTime, readIds]);
 
   const unreadCount = alteracoesList.filter((item) => !item.lido).length;
+
+  // F-21: Marca apenas uma notificação individualmente como lida
+  const marcarUmaLida = useCallback(
+    async (itemId: string) => {
+      setReadIds((prev) => {
+        if (prev.includes(itemId)) return prev;
+        const next = [...prev, itemId];
+        localStorage.setItem(readIdsKey, JSON.stringify(next));
+        return next;
+      });
+
+      if (!itemId.startsWith('sol-update-')) {
+        try {
+          await supabase.from('notificacoes').update({ lido: true }).eq('id', itemId);
+          void refetchNotif();
+        } catch {
+          // Estado local já atualizado
+        }
+      }
+    },
+    [readIdsKey, refetchNotif]
+  );
 
   const marcarTodasLidas = useCallback(async () => {
     const now = Date.now();
@@ -247,7 +282,7 @@ export function useNotificacoesComBadges() {
         await supabase.from('notificacoes').update({ lido: true }).eq('usuario_id', user.id);
         void refetchNotif();
       }
-    } catch (e) {
+    } catch {
       // Ignora erro se a tabela não estiver totalmente configurada
     }
   }, [localStorageKey, user?.id, refetchNotif]);
@@ -255,6 +290,7 @@ export function useNotificacoesComBadges() {
   return {
     unreadCount,
     alteracoesList,
+    marcarUmaLida,
     marcarTodasLidas,
     isLoading: isLoadingNotif || isLoadingSol,
   };

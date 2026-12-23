@@ -57,6 +57,7 @@ interface DoacaoPendente {
   id: string;
   nome_doador: string;
   cpf: string;
+  contato_doador?: string | null;
   data_nascimento: string;
   item_doado: string;
   imagem_url: string;
@@ -198,7 +199,7 @@ export default function TriagemNucleo() {
     setCodigoPatrimonio(generateCodigoPatrimonio());
     setEstadoConservacao('Bom');
     setObservacoesDoacao(
-      `Doação recebida pelo portal.\nItem declarado: ${doacao.item_doado}\nDoador: ${doacao.nome_doador}\nCPF: ${formatCPF(doacao.cpf)}`
+      `Doação recebida pelo portal.\nItem declarado: ${doacao.item_doado}\nDoador: ${doacao.nome_doador}${doacao.contato_doador ? `\nContato: ${doacao.contato_doador}` : ''}\nCPF: ${formatCPF(doacao.cpf)}`
     );
 
     if (tiposEquipamento.length > 0) {
@@ -621,10 +622,15 @@ export default function TriagemNucleo() {
                       <p className="text-slate-600">
                         <span className="text-slate-500">CPF:</span> {formatCPF(doacao.cpf)}
                       </p>
+                      {doacao.contato_doador && (
+                        <p className="text-slate-600 truncate">
+                          <span className="text-slate-500">Contato:</span> {doacao.contato_doador}
+                        </p>
+                      )}
                       {doacao.data_nascimento && (
                         <p className="text-slate-600">
                           <span className="text-slate-500">Nascimento:</span>{' '}
-                          {new Date(doacao.data_nascimento).toLocaleDateString('pt-BR')}
+                          {new Date(doacao.data_nascimento.includes('T') ? doacao.data_nascimento : `${doacao.data_nascimento}T12:00:00`).toLocaleDateString('pt-BR')}
                         </p>
                       )}
                     </div>
