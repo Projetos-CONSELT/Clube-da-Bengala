@@ -424,7 +424,7 @@ export default function QueroAjudar() {
                   
                   {(!coordinates && !geoLoading) && <p className="text-sm text-amber-600 mb-2 mt-1">Preencha o CEP e Endereço para localizar os núcleos mais próximos de você. Ou apenas escolha diretamente no mapa.</p>}
                   
-                  <div className="rounded-lg overflow-hidden border border-slate-200 h-[400px]">
+                  <div className="rounded-lg border border-slate-200 p-2 bg-slate-50/40">
                     <MapSelector
                       nucleos={nucleosProximos.length > 0 ? nucleosProximos : (nucleosQuery.data?.map(n => ({
                         id: n.id,

@@ -495,15 +495,16 @@ export default function TriagemNucleo() {
 
       {/* Navegação por Abas (Tabs shadcn) */}
       <Tabs defaultValue="doacoes" className="w-full space-y-6">
-        <TabsList className="bg-slate-100 p-1 rounded-xl w-full sm:w-auto inline-flex">
+        <TabsList className="bg-slate-100 p-1 rounded-xl w-full grid grid-cols-2 sm:inline-flex sm:w-auto h-auto gap-1">
           <TabsTrigger
             value="doacoes"
-            className="flex-1 sm:flex-initial flex items-center gap-2 px-5 py-2.5 rounded-lg text-sm font-medium data-[state=active]:bg-white data-[state=active]:text-slate-900 data-[state=active]:shadow-sm transition-all"
+            className="flex items-center justify-center gap-1.5 px-2.5 sm:px-5 py-2 sm:py-2.5 rounded-lg text-xs sm:text-sm font-medium min-w-0 data-[state=active]:bg-white data-[state=active]:text-slate-900 data-[state=active]:shadow-sm transition-all"
           >
-            <Heart className="w-4 h-4 text-rose-500" />
-            <span>Doações Aguardando</span>
+            <Heart className="w-4 h-4 text-rose-500 shrink-0" />
+            <span className="sm:hidden">Doações</span>
+            <span className="hidden sm:inline">Doações Aguardando</span>
             <Badge
-              className={`ml-1 text-[11px] px-2 py-0.2 rounded-full border-0 ${
+              className={`ml-0.5 sm:ml-1 text-[11px] px-1.5 sm:px-2 py-0.2 rounded-full border-0 shrink-0 ${
                 countDoacoes > 0
                   ? 'bg-rose-500 text-white font-bold'
                   : 'bg-slate-200 text-slate-600 font-normal'
@@ -515,12 +516,13 @@ export default function TriagemNucleo() {
 
           <TabsTrigger
             value="voluntarios"
-            className="flex-1 sm:flex-initial flex items-center gap-2 px-5 py-2.5 rounded-lg text-sm font-medium data-[state=active]:bg-white data-[state=active]:text-slate-900 data-[state=active]:shadow-sm transition-all"
+            className="flex items-center justify-center gap-1.5 px-2.5 sm:px-5 py-2 sm:py-2.5 rounded-lg text-xs sm:text-sm font-medium min-w-0 data-[state=active]:bg-white data-[state=active]:text-slate-900 data-[state=active]:shadow-sm transition-all"
           >
-            <Users className="w-4 h-4 text-blue-600" />
-            <span>Novos Voluntários</span>
+            <Users className="w-4 h-4 text-blue-600 shrink-0" />
+            <span className="sm:hidden">Voluntários</span>
+            <span className="hidden sm:inline">Novos Voluntários</span>
             <Badge
-              className={`ml-1 text-[11px] px-2 py-0.2 rounded-full border-0 ${
+              className={`ml-0.5 sm:ml-1 text-[11px] px-1.5 sm:px-2 py-0.2 rounded-full border-0 shrink-0 ${
                 countVoluntarios > 0
                   ? 'bg-blue-600 text-white font-bold'
                   : 'bg-slate-200 text-slate-600 font-normal'
@@ -539,7 +541,7 @@ export default function TriagemNucleo() {
             <div className="relative w-full sm:w-80">
               <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
               <Input
-                placeholder="Buscar doação por item, doador ou CPF..."
+                placeholder="Buscar item, doador ou CPF..."
                 value={searchTermDoacoes}
                 onChange={(e) => setSearchTermDoacoes(e.target.value)}
                 className="pl-9 h-10 bg-white"

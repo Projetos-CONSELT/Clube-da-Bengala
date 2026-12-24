@@ -39,10 +39,20 @@ export function MapSelector({ userLocation, nucleos, selectedNucleoId, onSelectN
       const targetNucleo = selectedNucleoId ? nucleos.find(n => n.id === selectedNucleoId) : nucleos[0];
       
       if (targetNucleo && targetNucleo.latitude && targetNucleo.longitude) {
-        const minLng = Math.min(userLocation.longitude, targetNucleo.longitude);
-        const minLat = Math.min(userLocation.latitude, targetNucleo.latitude);
-        const maxLng = Math.max(userLocation.longitude, targetNucleo.longitude);
-        const maxLat = Math.max(userLocation.latitude, targetNucleo.latitude);
+        let minLng = Math.min(userLocation.longitude, targetNucleo.longitude);
+        let minLat = Math.min(userLocation.latitude, targetNucleo.latitude);
+        let maxLng = Math.max(userLocation.longitude, targetNucleo.longitude);
+        let maxLat = Math.max(userLocation.latitude, targetNucleo.latitude);
+
+        // Evita zoom extremo quando o usuário e o núcleo têm coordenadas coincidentes (OBS-02)
+        if (Math.abs(maxLng - minLng) < 0.001) {
+          minLng -= 0.005;
+          maxLng += 0.005;
+        }
+        if (Math.abs(maxLat - minLat) < 0.001) {
+          minLat -= 0.005;
+          maxLat += 0.005;
+        }
 
         mapRef.current.fitBounds(
           [
@@ -93,18 +103,22 @@ export function MapSelector({ userLocation, nucleos, selectedNucleoId, onSelectN
             .filter((n) => n.latitude != null && n.longitude != null && !isNaN(n.latitude) && !isNaN(n.longitude) && n.latitude !== 0 && n.longitude !== 0)
             .map((nucleo) => {
               const isSelected = nucleo.id === selectedNucleoId;
+              const overlapsUser =
+                Math.abs(nucleo.latitude - userLocation.latitude) < 0.0005 &&
+                Math.abs(nucleo.longitude - userLocation.longitude) < 0.0005;
               return (
                 <Marker
                   key={nucleo.id}
                   longitude={nucleo.longitude}
                   latitude={nucleo.latitude}
                   anchor="bottom"
+                  offset={overlapsUser ? [26, 0] : [0, 0]}
                   onClick={(e: any) => {
                     e.originalEvent.stopPropagation();
                     onSelectNucleo(nucleo);
                   }}
                 >
-                  <div className={`cursor-pointer transition-transform hover:scale-110 ${isSelected ? 'scale-125 z-10' : 'z-0'}`} title={nucleo.nome}>
+                  <div className={`cursor-pointer transition-transform hover:scale-110 ${isSelected ? 'scale-125 z-20' : 'z-10'}`} title={nucleo.nome}>
                     <MapPin 
                       className={`w-8 h-8 shadow-lg drop-shadow-md ${isSelected ? 'text-green-600 fill-green-600' : 'text-red-600 fill-red-600'}`} 
                     />
@@ -122,6 +136,37 @@ export function MapSelector({ userLocation, nucleos, selectedNucleoId, onSelectN
           </div>
         )}
       </div>
+
+      {/* Lista clicável complementar (OBS-02: seleção garantida mesmo com pinos sobrepostos) */}
+      {nucleos.length > 0 && (
+        <div role="listbox" aria-label="Núcleos disponíveis" className="flex flex-wrap gap-2">
+          {nucleos.map((nucleo) => {
+            const isSelected = nucleo.id === selectedNucleoId;
+            return (
+              <button
+                key={nucleo.id}
+                type="button"
+                role="option"
+                aria-selected={isSelected}
+                onClick={() => onSelectNucleo(nucleo)}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium border transition-colors ${
+                  isSelected
+                    ? 'bg-green-600 text-white border-green-700 shadow-sm'
+                    : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+                }`}
+              >
+                <MapPin className="w-3.5 h-3.5 shrink-0" />
+                <span>{nucleo.nome}</span>
+                {nucleo.distancia_km > 0 && (
+                  <span className={isSelected ? 'text-green-100' : 'text-slate-400'}>
+                    ({nucleo.distancia_km.toFixed(1).replace('.', ',')} km)
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       {/* Card de Confirmação */}
       {selectedNucleo ? (
