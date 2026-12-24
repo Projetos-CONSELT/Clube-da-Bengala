@@ -53,9 +53,9 @@ const beneficiarioSchema = z.object({
     .refine((val) => cleanCPF(val).length === 11, {
       message: 'CPF incompleto (digite os 11 números)',
     }),
-  altura_cm: z.preprocess((val) => (val === '' || val === null || val === undefined) ? '' : Number(val), z.number({ required_error: 'Campo obrigatório', invalid_type_error: 'Campo obrigatório' }).min(1, 'Campo obrigatório')),
-  peso_kg: z.preprocess((val) => (val === '' || val === null || val === undefined) ? '' : Number(val), z.number({ required_error: 'Campo obrigatório', invalid_type_error: 'Campo obrigatório' }).min(1, 'Campo obrigatório')),
-  tamanho_calcado: z.preprocess((val) => (val === '' || val === null || val === undefined) ? '' : Number(val), z.number({ required_error: 'Campo obrigatório', invalid_type_error: 'Campo obrigatório' }).min(1, 'Campo obrigatório')),
+  altura_cm: z.preprocess((val) => (val === '' || val === null || val === undefined) ? '' : Number(val), z.number({ error: 'Campo obrigatório' }).min(1, 'Campo obrigatório')),
+  peso_kg: z.preprocess((val) => (val === '' || val === null || val === undefined) ? '' : Number(val), z.number({ error: 'Campo obrigatório' }).min(1, 'Campo obrigatório')),
+  tamanho_calcado: z.preprocess((val) => (val === '' || val === null || val === undefined) ? '' : Number(val), z.number({ error: 'Campo obrigatório' }).min(1, 'Campo obrigatório')),
   data_nascimento: z.string().min(1, 'Campo obrigatório'),
   solicitante_id: z.string().optional(),
 });
@@ -148,7 +148,7 @@ export default function Pessoas() {
     setValue: setBenefValue,
     watch: watchBenef,
     formState: { errors: benefErrors },
-  } = useForm<BeneficiarioFormData>({
+  } = useForm<z.input<typeof beneficiarioSchema>, unknown, BeneficiarioFormData>({
     resolver: zodResolver(beneficiarioSchema),
     defaultValues: {
       id: '',
